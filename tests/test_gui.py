@@ -18,10 +18,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (QApplication, QDialog, QPlainTextEdit, QLineEdit, QMessageBox,
                                QStyle, QStyleOptionFrame, QDialogButtonBox)
 
-from app import MainWindow
-from diagram import NamespaceBox, connection_point, route_is_clear
-from bjvnet.config import load_environment, save_environment, shell_values
-from editor import EnvironmentEditor
+from bjvnet.gui.app import MainWindow
+from bjvnet.gui.diagram import NamespaceBox, connection_point, route_is_clear
+from bjvnet.config import TEMPLATE, load_environment, save_environment, shell_values
+from bjvnet.gui.editor import EnvironmentEditor
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "examples/linux-qnx-routed/environment.json"
@@ -56,10 +56,10 @@ class NativeTests(unittest.TestCase):
         document = load_environment(REFERENCE)
         document['layout'] = {}
         save_environment(document, self.root / ENV)
-        confirmations = patch('app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard)
+        confirmations = patch('bjvnet.gui.app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard)
         confirmations.start()
         self.addCleanup(confirmations.stop)
-        warnings = patch('app.QMessageBox.warning', side_effect=lambda *args: self.fail(str(args[1:])))
+        warnings = patch('bjvnet.gui.app.QMessageBox.warning', side_effect=lambda *args: self.fail(str(args[1:])))
         warnings.start()
         self.addCleanup(warnings.stop)
         self.window = MainWindow(self.root / ENV)
@@ -106,7 +106,7 @@ class NativeTests(unittest.TestCase):
         launch_patch = patch.object(self.window.runner, '_launch', side_effect=launch)
         launch_patch.start()
         self.addCleanup(launch_patch.stop)
-        preflight = patch('app.validate_execution')
+        preflight = patch('bjvnet.gui.app.validate_execution')
         preflight.start()
         self.addCleanup(preflight.stop)
         def cleanup():
@@ -618,12 +618,12 @@ class NativeTests(unittest.TestCase):
         before = (self.root / ENV).read_bytes()
         self.window.panels['windows'].setPos(100, 100)
         self.app.processEvents()
-        with patch('app.QMessageBox.question', return_value=QMessageBox.StandardButton.Cancel):
+        with patch('bjvnet.gui.app.QMessageBox.question', return_value=QMessageBox.StandardButton.Cancel):
             self.window.reload()
         self.assertTrue(self.window.dirty)
         self.assertEqual(self.window.panels['windows'].pos(), QPointF(100, 100))
         path = self.root / 'other/environment.json'
-        with patch('app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
+        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
             self.assertTrue(self.window.save(save_as=True))
         self.assertEqual(before, (self.root / ENV).read_bytes())
         self.assertEqual(Path(self.window.snapshot['root']), path)
@@ -631,7 +631,9 @@ class NativeTests(unittest.TestCase):
 
     def test_bundled_example_opens_without_sibling_checkout(self):
         self.window.open_example()
-        self.assertEqual(Path(self.window.snapshot['root']), ROOT / 'examples/linux-veth/environment.json')
+        self.assertEqual(Path(self.window.snapshot['root']), TEMPLATE)
+        self.assertEqual(load_environment(TEMPLATE),
+                         load_environment(ROOT / 'examples/linux-veth/environment.json'))
         self.assertTrue(self.window.save_action.isEnabled())
         self.assertEqual(len(self.window.items), 4)
 

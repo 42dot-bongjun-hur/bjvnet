@@ -12,10 +12,10 @@ from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from app import MainWindow
+from bjvnet.gui.app import MainWindow
 from bjvnet.config import load_environment, save_environment
 from bjvnet.graph import plan_network
-from editor import EnvironmentEditor, NetworkItemEditor
+from bjvnet.gui.editor import EnvironmentEditor, NetworkItemEditor
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,8 +33,8 @@ class GraphGuiTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / 'environment.json'
-        save_environment(load_environment(ROOT / 'bjvnet/templates/network.json'), self.path)
-        confirmations = patch('app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard)
+        save_environment(load_environment(ROOT / 'src/bjvnet/templates/network.json'), self.path)
+        confirmations = patch('bjvnet.gui.app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard)
         confirmations.start()
         self.addCleanup(confirmations.stop)
         self.window = MainWindow(self.path)
@@ -184,12 +184,12 @@ class GraphGuiTests(unittest.TestCase):
         self.assertTrue(self.window.dirty)
 
     def test_installed_template_is_saved_as_a_project_file(self):
-        template = ROOT / 'bjvnet/templates/network.json'
+        template = ROOT / 'src/bjvnet/templates/network.json'
         original = template.read_bytes()
         self.window.root_input.setText(str(template))
         self.window.reload()
         self.add('nodes', 'A', namespace='draw-a')
-        with patch('app.QFileDialog.getSaveFileName', return_value=(str(self.path), '')) as choose:
+        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(self.path), '')) as choose:
             self.assertTrue(self.window.save())
             choose.assert_called_once()
         self.assertEqual(template.read_bytes(), original)
@@ -289,7 +289,7 @@ class GraphGuiTests(unittest.TestCase):
         self.assertTrue(self.window.save())
         before = {item.name: item.read_bytes() for item in self.path.parent.iterdir()}
         path = self.path.parent / 'copy/environment.json'
-        with patch('app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
+        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
             self.assertTrue(self.window.save(save_as=True))
         self.assertEqual(before, {item.name: item.read_bytes() for item in self.path.parent.iterdir() if item.is_file()})
         self.assertEqual({item.name for item in path.parent.iterdir()},
@@ -300,7 +300,7 @@ class GraphGuiTests(unittest.TestCase):
     def test_export_button_saves_gui_graph_without_starting_a_process(self):
         self.pair()
         script = self.path.parent / 'network export.sh'
-        with patch('app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
+        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
             with patch.object(self.window.runner, 'start') as start:
                 self.window.script_button.click()
                 start.assert_not_called()
@@ -315,7 +315,7 @@ class GraphGuiTests(unittest.TestCase):
     def test_project_creation_and_save_keep_generated_code_in_sync(self):
         self.pair()
         folder = self.path.parent / 'consumer'
-        with patch('app.QFileDialog.getExistingDirectory', return_value=str(folder)):
+        with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(folder)):
             self.window.project_button.click()
         self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
         self.assertEqual(self.window.snapshot['root'], str(folder / 'environment.json'))
@@ -330,7 +330,7 @@ class GraphGuiTests(unittest.TestCase):
         self.assertIn('name edited-port', (folder / 'network.sh').read_text())
         self.assertIn('# bjvnet: project network', (folder / 'network.sh').read_text())
         self.assertIn('network.sh', self.window.statusBar().currentMessage())
-        with patch('app.QFileDialog.getSaveFileName', return_value=(str(folder / 'network.sh'), '')):
+        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(folder / 'network.sh'), '')):
             self.window.script_button.click()
         self.assertIn('# bjvnet: project network', (folder / 'network.sh').read_text())
 

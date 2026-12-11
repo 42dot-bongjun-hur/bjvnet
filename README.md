@@ -1,5 +1,7 @@
 # bjVNet
 
+[![CI](https://github.com/42dot-bongjun-hur/bjvnet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/42dot-bongjun-hur/bjvnet/actions/workflows/ci.yml?query=branch%3Amain)
+
 **Build and test virtual networks on Linux and WSL2.**
 
 Linux namespace·veth와 QNX/QEMU TAP 네트워크를 구성하는 로컬 GUI 도구입니다. **그린 네트워크를 읽을 수 있는 실행 스크립트로 만들고, TCP/UDP echo로 연결을 확인**합니다. 응용 프로그램과 그 시험 판정은 각 프로젝트에서 관리합니다.
@@ -23,6 +25,8 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[gui]'
 .venv/bin/bjvnet-gui
 ```
+
+기존 checkout을 업데이트한 뒤에도 `.venv/bin/python -m pip install -e '.[gui]'`를 다시 실행해 의존성과 실행 진입점을 갱신하세요. 실행 명령은 그대로입니다.
 
 현재 배포 방식은 **GitHub 소스 + 사용자 가상환경 설치**입니다. pip가 사용자의 패키지 저장소에서 PySide6와 의존성을 설치합니다. bjVNet 패키지에는 Qt/PySide6 바이너리를 포함하지 않으며, 이를 묶은 실행 파일·설치 프로그램·컨테이너는 현재 배포하지 않습니다.
 
@@ -89,12 +93,19 @@ v2는 자유 Linux namespace/veth 그래프입니다. v1은 Linux/QNX 상·하�
 
 ## 코드 구성과 검사
 
-`bjvnet/`는 환경 정의·모델·명령 계획·스크립트 생성·네트워크 수명 관리를 담은 Python 패키지입니다. `app.py`, `diagram.py`, `editor.py`, `runner.py`는 GUI입니다. 특정 응용 프로토콜이나 서버 빌드에는 의존하지 않습니다.
+Python의 `src` 구조를 사용합니다. 설치할 코드는 `src/bjvnet/`에 모으고 GUI는 같은 패키지의 `gui/`에 둡니다. 환경 정의·모델·명령 계획·스크립트 생성·네트워크 수명 관리를 공통으로 사용하며 특정 응용 프로토콜이나 서버 빌드에는 의존하지 않습니다.
 
 ```text
-examples/
-├── linux-veth/         # 두 Linux namespace의 veth 직접 연결 + echo.c
-└── linux-qnx-routed/   # Linux/QNX 상·하위 망, 라우팅·NAT + echo.c
+bjvnet/
+├── src/bjvnet/         # 설치되는 Python 패키지·CLI·템플릿
+│   └── gui/           # Qt GUI·편집기·구성도·실행 제어
+├── tests/             # 일반 회귀 검사와 테스트 자료
+├── scripts/           # 별도 실기동 검사
+├── examples/          # 각 예제에 설정·스크립트·가이드·echo.c
+│   ├── linux-veth/    # 두 Linux namespace의 veth 직접 연결
+│   └── linux-qnx-routed/ # Linux/QNX 상·하위 망, 라우팅·NAT
+├── docs/              # 사용자 가이드·계약·검증 범위·화면
+└── .github/workflows/ # GitHub Actions CI
 ```
 
 ```sh
@@ -109,6 +120,8 @@ QT_QPA_PLATFORM=wayland .venv/bin/python -m unittest discover -s tests -p '*gui.
 ## 기여와 보안 신고
 
 버그 제보·기능 제안·PR 방법과 개발환경·검사 명령은 [기여 안내](CONTRIBUTING.md)에 정리했습니다. 기본 CI는 PR과 `main` 푸시에서 Linux/Python 3.10 일반 회귀 검사와 패키지 빌드를 수행합니다. 실제 시험망 검사는 별도로 실행하며 패키지는 자동 배포하지 않습니다.
+
+[작은 공개 프로젝트의 CI/CD와 첫 기여](docs/open-source-project.md)는 현재 자동 검사가 사용자에게 주는 도움, 향후 릴리스의 역할, 이 저장소의 구성과 첫 기여 방법을 설명합니다.
 
 취약점은 공개 Issue 대신 [보안 정책](SECURITY.md)의 비공개 신고 경로를 사용해 주세요.
 

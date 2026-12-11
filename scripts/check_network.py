@@ -12,7 +12,7 @@ import time
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'src'))
 from bjvnet.config import load_environment, save_environment
 from bjvnet import graph
 
@@ -27,13 +27,13 @@ def inside(output, outer):
     from PySide6.QtGui import QFont, QFontDatabase
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QMessageBox
-    from app import MainWindow
-    from editor import NetworkItemEditor
+    from bjvnet.gui.app import MainWindow
+    from bjvnet.gui.editor import NetworkItemEditor
 
     project = output / 'project'
     project.mkdir()
     definition = project / 'environment.json'
-    save_environment(load_environment(ROOT / 'bjvnet/templates/network.json'), definition)
+    save_environment(load_environment(ROOT / 'src/bjvnet/templates/network.json'), definition)
     state = project / 'build/bjvnet'
     application = QApplication([])
     font = Path('/mnt/c/Windows/Fonts/malgun.ttf')
@@ -253,7 +253,7 @@ def inside(output, outer):
         if window.runner.active or window.runner.cleanup_needed:
             window.runner.stop()
             wait(lambda: not window.runner.active and not window.runner.command_active)
-        with patch('app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard):
+        with patch('bjvnet.gui.app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard):
             window.close()
         (output / 'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     return 0
@@ -270,7 +270,7 @@ def main():
     output.mkdir(parents=True)
     subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples/linux-veth/echo.c'), '-o', str(output / 'echo')], check=True)
     outer = {name: os.readlink('/proc/self/ns/' + name) for name in ('user', 'net', 'mnt', 'pid')}
-    sources = [*ROOT.glob('*.py'), *ROOT.joinpath('bjvnet').rglob('*.py'),
+    sources = [*ROOT.joinpath('src').rglob('*.py'),
                *ROOT.joinpath('examples').glob('*/environment.json'), *ROOT.joinpath('examples').glob('*/echo.c')]
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in sources}
     print('RESULTS=' + str(output), flush=True)

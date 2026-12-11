@@ -15,7 +15,7 @@ import signal
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'src'))
 from bjvnet.config import load_environment, save_environment
 
 
@@ -27,7 +27,7 @@ def inside(output, outer):
         subprocess.run(command, check=True)
     from PySide6.QtGui import QFont, QFontDatabase
     from PySide6.QtWidgets import QApplication
-    from app import MainWindow
+    from bjvnet.gui.app import MainWindow
     application = QApplication([])
     font = Path('/mnt/c/Windows/Fonts/malgun.ttf')
     if font.is_file():
@@ -100,7 +100,7 @@ def inside(output, outer):
         if target == 'qnx':
             window.change_view('qnx')
         application.processEvents()
-        with patch('app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
+        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
             window.script_button.click()
         application.processEvents()
         assert script.is_file() and not window.runner.active
@@ -228,12 +228,12 @@ def inside(output, outer):
 
     # Consumer experience: three files, GUI edits, relocation, both platforms.
     from PySide6.QtCore import QTimer
-    from editor import EnvironmentEditor
+    from bjvnet.gui.editor import EnvironmentEditor
     consumer = output / 'consumer-project'
     window = MainWindow(ROOT / 'examples/linux-veth/environment.json')
     window.show()
     application.processEvents()
-    with patch('app.QFileDialog.getExistingDirectory', return_value=str(consumer)):
+    with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(consumer)):
         window.project_button.click()
     assert {path.name for path in consumer.iterdir()} == {'environment.json', 'network.sh', 'ENVIRONMENT.md'}
     errors = []
@@ -327,8 +327,8 @@ def main():
         subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples' / example / 'echo.c'),
                         '-o', str(output / ('echo-' + example))], check=True)
     outer = {name: os.readlink('/proc/self/ns/' + name) for name in ('user', 'net', 'mnt', 'pid')}
-    sources = [*ROOT.glob('*.py'), *ROOT.joinpath('bjvnet').rglob('*.py'), *ROOT.joinpath('bjvnet/internal').glob('*.sh'),
-               *ROOT.joinpath('bjvnet/templates').glob('*'),
+    sources = [*ROOT.joinpath('src').rglob('*.py'), *ROOT.joinpath('src/bjvnet/internal').glob('*.sh'),
+               *ROOT.joinpath('src/bjvnet/templates').glob('*'),
                *ROOT.joinpath('examples').glob('*/environment.json'), *ROOT.joinpath('examples').glob('*/echo.c')]
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in sources}
     print('RESULTS=' + str(output), flush=True)

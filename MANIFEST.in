@@ -1,0 +1,6 @@
+include AGENTS.md CONTRIBUTING.md SECURITY.md requirements.txt
+recursive-include .github *.yml
+recursive-include docs *.md *.png
+recursive-include examples *.md *.json *.sh *.c
+recursive-include scripts *.py
+recursive-include tests *.py

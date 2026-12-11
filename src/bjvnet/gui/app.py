@@ -20,23 +20,18 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from diagram import (BLUE, SIDES, BendHandle, ConnectionItem, NamespaceBox, TopologyItem,
-                     TopologyView, adapt_manual_route, connection_point, move_route_segment, route_connection)
 from bjvnet.config import TEMPLATE, load_environment
 from bjvnet.model import build_snapshot
-from editor import EnvironmentEditor, NetworkItemEditor
 from bjvnet.runtime import validate_execution
 from bjvnet.network_script import export_network_script, save_project
-from runner import EnvironmentRunner
-
-ROOT = Path(__file__).resolve().parent
-DEFAULT_ENVIRONMENT = ROOT / "examples/linux-veth/environment.json"
-if not DEFAULT_ENVIRONMENT.is_file():
-    DEFAULT_ENVIRONMENT = TEMPLATE
+from .diagram import (BLUE, SIDES, BendHandle, ConnectionItem, NamespaceBox, TopologyItem,
+                      TopologyView, adapt_manual_route, connection_point, move_route_segment, route_connection)
+from .editor import EnvironmentEditor, NetworkItemEditor
+from .runner import EnvironmentRunner
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, environment=DEFAULT_ENVIRONMENT):
+    def __init__(self, environment=TEMPLATE):
         super().__init__()
         self.snapshot = None
         self.dirty = False
@@ -318,7 +313,7 @@ class MainWindow(QMainWindow):
             self.reload()
 
     def open_example(self):
-        self.root_input.setText(str(DEFAULT_ENVIRONMENT))
+        self.root_input.setText(str(TEMPLATE))
         self.reload()
 
     def mark_dirty(self):
@@ -372,7 +367,7 @@ class MainWindow(QMainWindow):
         if self.snapshot is None:
             return False
         path = self.snapshot['root']
-        if Path(path) in (TEMPLATE, ROOT / 'bjvnet/templates/network.json') or Path(path).name != 'environment.json':
+        if Path(path) in (TEMPLATE, TEMPLATE.with_name('network.json')) or Path(path).name != 'environment.json':
             save_as = True
             path = str(Path.cwd() / 'environment.json' if Path(path).parent == TEMPLATE.parent
                        else Path(path).with_name('environment.json'))
@@ -1297,14 +1292,14 @@ class MainWindow(QMainWindow):
         if not self.confirm_discard():
             return
         parent = Path(self.root_input.text()).resolve().parent
-        if parent == ROOT / 'bjvnet/templates':
+        if parent == TEMPLATE.parent:
             parent = Path.cwd()
         path = parent / 'network.json'
         number = 2
         while path.exists():
             path = path.with_name('network-' + str(number) + '.json')
             number += 1
-        document = load_environment(ROOT / 'bjvnet/templates/network.json')
+        document = load_environment(TEMPLATE.with_name('network.json'))
         self.target, self.selected = 'linux', ''
         self.connect_action.setChecked(False)
         self.root_input.setText(str(path))
@@ -1493,12 +1488,12 @@ if ([DisplayScale]::GetScaleFactorForMonitor($monitor, [ref]$scale) -ne 0) { exi
     correction = windows_scale / screen.devicePixelRatio()
     if abs(correction - 1) > .01:
         os.environ['QT_SCALE_FACTOR'] = f'{correction:.6g}'
-        os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
+        os.execv(sys.executable, [sys.executable, '-m', 'bjvnet.gui.app', *sys.argv[1:]])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--environment", type=Path, default=DEFAULT_ENVIRONMENT, help="환경 정의 JSON 파일")
+    parser.add_argument("--environment", type=Path, default=TEMPLATE, help="환경 정의 JSON 파일")
     args = parser.parse_args()
     if os.environ.get("WSL_DISTRO_NAME") and os.environ.get("WAYLAND_DISPLAY"):
         os.environ.setdefault("QT_QPA_PLATFORM", "wayland")

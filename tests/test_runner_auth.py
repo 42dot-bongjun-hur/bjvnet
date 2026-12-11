@@ -10,7 +10,7 @@ from unittest.mock import patch
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from runner import EnvironmentRunner
+from bjvnet.gui.runner import EnvironmentRunner
 from bjvnet.config import load_environment
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +44,7 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(len(self.results), 1)
 
     def test_cli_observes_a_frozen_draft_without_saving_or_starting_it(self):
-        with patch('runner.os.geteuid', return_value=0):
+        with patch('bjvnet.gui.runner.os.geteuid', return_value=0):
             self.runner.status(self.path, 'linux', self.document)
         temporary = Path(self.runner.status_directory.name)
         self.document['name'] = 'changed during query'
@@ -104,8 +104,8 @@ class AuthenticationTests(unittest.TestCase):
             f'fixture = {str(ROOT / "tests/fixtures/runtime_cli.py")!r}\n' +
             'os.execv(sys.executable, [sys.executable, fixture, *sys.argv[sys.argv.index("bjvnet") + 1:]])\n')
         self.pkexec.chmod(0o755)
-        privilege = patch('runner.os.geteuid', return_value=1000)
-        paths = patch('runner.shutil.which', side_effect=lambda name: {
+        privilege = patch('bjvnet.gui.runner.os.geteuid', return_value=1000)
+        paths = patch('bjvnet.gui.runner.shutil.which', side_effect=lambda name: {
             'pkexec': str(self.pkexec), 'pkttyagent': '/usr/bin/pkttyagent', 'sudo': '/usr/bin/sudo'}.get(name))
         privilege.start()
         paths.start()

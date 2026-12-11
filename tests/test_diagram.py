@@ -3,7 +3,7 @@ import unittest
 
 from PySide6.QtCore import QRectF
 
-from diagram import SIDES, adapt_manual_route, connection_point, move_route_segment, route_connection
+from bjvnet.gui.diagram import SIDES, adapt_manual_route, connection_point, move_route_segment, route_connection
 
 
 class RoutingTests(unittest.TestCase):

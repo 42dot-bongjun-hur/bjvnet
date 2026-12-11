@@ -65,7 +65,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertIn('custom-net1', text)
         helper = self.path.with_name(self.path.stem + '-qemu.py')
         self.assertFalse(helper.exists())
-        self.assertIn((ROOT / 'bjvnet/internal/qnx_vm.py').read_text(), text)
+        self.assertIn((ROOT / 'src/bjvnet/internal/qnx_vm.py').read_text(), text)
         self.assertIn('linux|qnx', text)
         self.assertIn('printf \'%q \' sudo -- "${qemu_command[@]}"', text)
         self.assertNotIn('exec "${qemu_command[@]}"', text)
@@ -180,7 +180,7 @@ class NetworkScriptTests(unittest.TestCase):
     def test_drafts_save_but_start_is_rejected_before_privilege_or_state(self):
         for empty in (False, True):
             with self.subTest(empty=empty):
-                document = load_environment(ROOT / 'bjvnet/templates/network.json' if empty
+                document = load_environment(ROOT / 'src/bjvnet/templates/network.json' if empty
                                             else ROOT / 'examples/linux-veth/environment.json')
                 document['links'] = {}
                 path = self.folder / str(empty) / 'environment.json'

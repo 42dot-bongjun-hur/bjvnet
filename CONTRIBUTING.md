@@ -2,6 +2,8 @@
 
 문서 수정, 재현 가능한 버그 제보와 기능 개선 PR을 받습니다. 큰 기능이나 공개 API 변경은 먼저 [Issue](https://github.com/42dot-bongjun-hur/bjvnet/issues)에서 사용 목적과 범위를 논의해 주세요. 보안 취약점은 [SECURITY.md](SECURITY.md)의 비공개 경로로 제보합니다.
 
+처음 참여한다면 [CI/CD와 첫 기여 안내](docs/open-source-project.md)에서 작은 기여 예시와 이 저장소의 구성을 확인할 수 있습니다.
+
 ## 버그와 기능 제안
 
 버그 제보에는 다음 정보를 포함해 주세요.
@@ -24,6 +26,8 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[gui]' build twine
 .venv/bin/bjvnet-gui
 ```
+
+설치할 코드는 `src/bjvnet/`, GUI는 `src/bjvnet/gui/`에 있습니다. `src` 구조이므로 먼저 위의 editable 설치를 실행하세요. 수정한 소스가 설치된 명령에 바로 반영됩니다. 루트의 Python 파일을 직접 실행하거나 `PYTHONPATH`를 별도로 지정할 필요는 없습니다. 예제는 `examples/`, 검사는 `tests/`와 `scripts/`, 사용자 문서는 `docs/`에 둡니다.
 
 변경 후 전용 가상환경에서 일반 회귀 검사와 패키지 검사를 실행합니다.
 
@@ -52,6 +56,6 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q
 - 동작 변경에는 필요한 회귀 검사를 추가하고, 사용자에게 보이는 변경은 가이드와 예제에도 반영합니다.
 - 생성되는 `network.sh`는 직접 편집하지 않습니다. 생성 코드를 수정하고 예제를 같은 생성기로 갱신합니다.
 
-PR 설명에는 문제, 변경 후 동작, 실제 실행한 검사와 남은 검증 범위를 적어 주세요. 기본 CI는 PR과 `main` 푸시에서 Linux/Python 3.10 일반 회귀 검사와 소스·wheel 빌드를 수행합니다. 실제 시험망 검사는 별도로 유지하며, CI는 패키지를 배포하지 않습니다.
+PR 설명에는 문제, 변경 후 동작, 실제 실행한 검사와 남은 검증 범위를 적어 주세요. 기본 CI는 PR과 `main` 푸시에서 Linux/Python 3.10 일반 회귀 검사와 소스·wheel 빌드를 수행합니다. 별도 가상환경에 wheel을 설치하고 저장소 밖에서 CLI·GUI·프로젝트 템플릿도 확인합니다. 실제 시험망 검사는 별도로 유지하며, CI는 패키지를 배포하지 않습니다.
 
 소스 설치 배포 방침과 외부 의존성 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 참고하세요. 기여하는 코드는 프로젝트의 MIT 라이선스로 제공할 권한이 있어야 하며, 외부 코드를 가져오면 출처와 라이선스를 명시합니다.

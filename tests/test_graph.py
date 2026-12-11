@@ -21,7 +21,7 @@ class GraphTests(unittest.TestCase):
     def test_graph_needs_only_nodes_ports_and_links(self):
         self.assertEqual(set(self.document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout'})
         self.assertTrue(plan_network(self.document)['operations'])
-        blank = load_environment(ROOT / 'bjvnet/templates/network.json')
+        blank = load_environment(ROOT / 'src/bjvnet/templates/network.json')
         with self.assertRaisesRegex(ValueError, '노드'):
             plan_network(blank)
 

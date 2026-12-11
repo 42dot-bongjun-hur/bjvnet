@@ -1,11 +1,12 @@
 """WSLg scaling follows Windows without multiplying an existing native scale."""
 import os
 import subprocess
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from app import _match_windows_scale
+from bjvnet.gui.app import _match_windows_scale
 
 
 class DisplayScaleTests(unittest.TestCase):
@@ -20,15 +21,16 @@ class DisplayScaleTests(unittest.TestCase):
                 ('shutil.which', '/windows/powershell.exe'),
                 ('subprocess.run', SimpleNamespace(stdout=b'150')),
                 ('os.execv', None)):
-            patched = patch(f'app.{name}', return_value=value)
+            patched = patch(f'bjvnet.gui.app.{name}', return_value=value)
             setattr(self, name.rsplit('.', 1)[1], patched.start())
             self.addCleanup(patched.stop)
 
     def test_matches_windows_and_keeps_launch_arguments(self):
-        with patch('app.sys.argv', ['bjvnet-gui', '--environment', '/tmp/a b.json']):
+        with patch('bjvnet.gui.app.sys.argv', ['bjvnet-gui', '--environment', '/tmp/a b.json']):
             _match_windows_scale(self.app)
         self.assertEqual(os.environ['QT_SCALE_FACTOR'], '1.5')
-        self.assertEqual(self.execv.call_args.args[1][-2:], ['--environment', '/tmp/a b.json'])
+        self.assertEqual(self.execv.call_args.args[1],
+                         [sys.executable, '-m', 'bjvnet.gui.app', '--environment', '/tmp/a b.json'])
         # Replaced process inherits this setting and must not restart again.
         self.execv.reset_mock()
         _match_windows_scale(self.app)

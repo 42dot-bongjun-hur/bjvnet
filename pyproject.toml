@@ -22,12 +22,13 @@ gui = ["PySide6-Essentials==6.10.2"]
 
 [project.scripts]
 bjvnet = "bjvnet.__main__:main"
-bjvnet-gui = "app:main"
+bjvnet-gui = "bjvnet.gui.app:main"
 
 [tool.setuptools]
-py-modules = ["app", "diagram", "editor", "runner"]
+package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["bjvnet*"]
 
 [tool.setuptools.package-data]

@@ -44,9 +44,66 @@ jobs:
           .venv/bin/python -m pip check
 
       - name: Run regression tests
+        id: tests
         run: .venv/bin/python -m unittest discover -s tests -q
 
       - name: Build and check distributions
+        id: build
         run: |
           .venv/bin/python -m build
           .venv/bin/python -m twine check --strict dist/*
+
+      - name: Check installed wheel outside the checkout
+        id: wheel
+        run: |
+          wheel_path=$(realpath dist/*.whl)
+          check_env="$RUNNER_TEMP/bjvnet-wheel"
+          python -m venv "$check_env"
+          "$check_env/bin/python" -m pip install "$wheel_path[gui]"
+          cd "$RUNNER_TEMP"
+          "$check_env/bin/bjvnet" --help
+          "$check_env/bin/bjvnet-gui" --help
+          "$check_env/bin/python" - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from PySide6.QtWidgets import QApplication
+          from bjvnet.config import TEMPLATE, load_environment
+          from bjvnet.gui.app import MainWindow
+          from bjvnet.network_script import save_project
+
+          app = QApplication([])
+          window = MainWindow()
+          assert Path(window.snapshot['root']) == TEMPLATE
+          window.new_network()
+          assert window.snapshot['document']['schema_version'] == 2
+          window.dirty = False
+          window.close()
+          with TemporaryDirectory() as directory:
+              definition = Path(directory) / 'environment.json'
+              save_project(definition, load_environment(TEMPLATE))
+              assert all((definition.parent / name).is_file() for name in
+                         ('environment.json', 'network.sh', 'ENVIRONMENT.md'))
+          print('Installed wheel: CLI, GUI and project templates OK; no network started')
+          PY
+
+      - name: Summarize checks
+        if: always()
+        env:
+          TEST_RESULT: ${{ steps.tests.outcome }}
+          BUILD_RESULT: ${{ steps.build.outcome }}
+          WHEEL_RESULT: ${{ steps.wheel.outcome }}
+        run: |
+          python3 - <<'PY'
+          import os
+
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('## bjVNet CI · Linux / Python 3.10\n\n')
+              summary.write('| Check | Result |\n|---|---|\n')
+              for label, key in [('Regression tests', 'TEST_RESULT'),
+                                 ('Source and wheel build / metadata', 'BUILD_RESULT'),
+                                 ('Installed wheel: CLI / GUI / templates', 'WHEEL_RESULT')]:
+                  summary.write(f'| {label} | {os.environ[key]} |\n')
+              summary.write('\nGUI: Qt offscreen. Echo: local loopback only.\n\n')
+              summary.write('Real namespace/veth/TAP network checks and QNX guest boot/echo '
+                            'are outside this workflow. No package was published.\n')
+          PY

@@ -6,6 +6,7 @@
 - 작업 전 README.md, docs/network-examples.md를 읽는다.
 - GUI 기본 예제와 신규 프로젝트는 examples/linux-veth의 일반 Linux veth 망이다. examples/linux-qnx-routed는 Linux/QNX 상·하위 망이다. 각 예제의 echo.c는 POSIX C TCP/UDP 통신 확인용 샘플이다.
 - Python 3.10+와 PySide6 Qt Widgets를 사용한다. 프로젝트 전용 가상환경에서 검증한다.
+- 설치할 코드는 src/bjvnet/, GUI는 같은 패키지의 gui/에 둔다. 실행 진입점은 pyproject.toml에서 관리하며 루트에 호환용 모듈을 남기지 않는다.
 
 ## 구현 경계
 
