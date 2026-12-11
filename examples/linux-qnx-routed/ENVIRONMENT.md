@@ -53,3 +53,5 @@ bjvnet-gui --environment /path/to/project/environment.json
 ```
 
 기본 프로젝트는 두 Linux namespace를 veth로 연결합니다. GUI의 **프로젝트 예제 만들기…**에서도 같은 세 파일을 생성합니다. 기존 파일은 초기화로 덮어쓰지 않습니다. Linux/QNX 구성은 배포 저장소의 `examples/linux-qnx-routed`를 참고합니다.
+
+생성된 `network.sh`에 포함된 bjVNet 코드에는 MIT 라이선스가 적용되며, 재배포할 때 스크립트 안의 고지를 유지합니다. 사용자 설정 데이터와 별도 응용 프로그램의 라이선스는 해당 프로젝트에서 정합니다.

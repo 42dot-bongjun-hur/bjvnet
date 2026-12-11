@@ -20,6 +20,8 @@ python3 -m venv .venv
 .venv/bin/bjvnet-gui
 ```
 
+현재 배포 방식은 **GitHub 소스 + 사용자 가상환경 설치**입니다. pip가 사용자의 패키지 저장소에서 PySide6와 의존성을 설치합니다. bjVNet 패키지에는 Qt/PySide6 바이너리를 포함하지 않으며, 이를 묶은 실행 파일·설치 프로그램·컨테이너는 현재 배포하지 않습니다.
+
 ## 지원 환경
 
 네트워크 실행 호스트는 **Linux 전용**입니다. Windows에서는 **WSL2 안에 설치하고 WSLg로 GUI를 실행**합니다. 네트워크 준비에는 Linux network namespace·veth/TAP·iproute2가 필요합니다.
@@ -97,3 +99,9 @@ QT_QPA_PLATFORM=wayland .venv/bin/python -m unittest discover -s tests -p '*gui.
 ```
 
 회귀 검사는 실제 시험망을 자동 시작하지 않습니다. 별도 실기동 검사는 독립 user/net/mount/PID namespace에서 GUI 저장·망 기동·TCP/UDP echo·설정 불일치 거절·실패 정리·정상 종료를 확인합니다. `cc`, iproute2, iptables 등 검사 도구가 필요합니다. 결과는 `build/`에 기록하며 호스트 기본 망이나 외부 프로젝트는 수정하지 않습니다.
+
+## 라이선스와 의존성
+
+bjVNet의 소스·예제·문서는 [MIT License](LICENSE)로 제공합니다. 코드의 복사본이나 상당 부분을 재배포할 때 저작권·라이선스 고지를 유지하세요. 생성되는 `network.sh`에도 bjVNet 코드의 MIT 고지가 포함됩니다.
+
+PySide6·Shiboken6·Qt 등 외부 의존성에는 각자의 라이선스가 적용됩니다. 현재 GUI는 LGPLv3 옵션으로 사용하며, 사용자 환경에서 별도로 설치합니다. 이 방식도 의존성의 라이선스 조건을 없애지는 않습니다. Qt 등을 함께 묶어 배포하려면 고지·대응 소스 제공·라이브러리 교체 가능성 등을 실제 배포물 기준으로 검토해야 합니다. 배포 방침, 의존성 정보와 라이선스 원문은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 정리했습니다.

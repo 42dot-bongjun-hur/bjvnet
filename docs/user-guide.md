@@ -53,7 +53,9 @@ mkdir -p build/first-network
 .venv/bin/bjvnet-gui
 ```
 
-저장소가 비공개라면 접근 권한과 GitHub 인증이 필요합니다. SSH 인증을 사용한다면 clone 주소를 `git@github.com:42dot-bongjun-hur/bjvnet.git`으로 바꿀 수 있습니다.
+SSH 인증을 사용한다면 clone 주소를 `git@github.com:42dot-bongjun-hur/bjvnet.git`으로 바꿀 수 있습니다.
+
+bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PySide6와 의존성을 별도 설치합니다. Qt/PySide6를 묶은 실행 파일이나 설치 프로그램은 현재 제공하지 않습니다. bjVNet 코드에는 [MIT 라이선스](../LICENSE), 의존성에는 각자의 라이선스가 적용됩니다. 자세한 배포 방침은 [의존성 고지](../THIRD_PARTY_NOTICES.md)를 참고하세요.
 
 **확인:** GUI에 `Node A`, `Node B`와 두 `net0` 사이의 연결선이 보입니다. 창을 여는 것만으로 실제 네트워크가 시작되지는 않습니다. Python 패키지는 프로젝트의 `.venv`에 설치되므로 별도의 가상환경 활성화 명령은 필요하지 않습니다.
 
