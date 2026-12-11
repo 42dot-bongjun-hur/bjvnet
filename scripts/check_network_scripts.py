@@ -45,6 +45,18 @@ def inside(output, outer):
         assert json.loads(run('ip', '-j', 'netns', 'list').stdout) == []
         assert {row['ifname'] for row in json.loads(run('ip', '-j', 'link').stdout)} <= {'lo', 'eth0'}
 
+    def query(window):
+        window.status_button.click()
+        deadline = time.monotonic() + 15
+        while window.runner.command_active:
+            application.processEvents()
+            assert time.monotonic() < deadline, window.runtime_output.toPlainText()
+            time.sleep(.01)
+        application.processEvents()
+        assert window.observation is not None, window.runtime_output.toPlainText()
+        assert not window.runner.active
+        return window.observation['observation']['resources']
+
     def echo_check(namespace, bind_ip, checks, label, example='linux-veth'):
         log_path = output / ('echo-' + label + '.log')
         prefix = ['ip', 'netns', 'exec', namespace] if namespace else []
@@ -93,10 +105,34 @@ def inside(output, outer):
         application.processEvents()
         assert script.is_file() and not window.runner.active
         window.grab().save(str(folder / 'gui.png'))
-        window.close()
+        inventory = query(window)
+        assert all(value['state'] == 'missing' for value in inventory.values() if value.get('expected_kind'))
+        assert not (folder / 'build/bjvnet').exists()
         original_source = source.read_bytes()
         started = run('bash', str(script), 'start')
         assert 'NETWORK_READY' in started.stdout
+        inventory = query(window)
+        for value in inventory.values():
+            if value.get('expected_kind'):
+                assert value['state'] == 'present' and value['up'] and value['kind_match'] and value['address_match'], value
+        if kind == 'linux-veth':
+            assert window.items['left-port'].observed_label == 'UP'
+            run('ip', '-n', 'bjvnet-net-a', 'link', 'set', 'net0', 'down')
+            query(window)
+            assert window.items['left-port'].observed_label == 'DOWN'
+            run('ip', '-n', 'bjvnet-net-a', 'link', 'set', 'net0', 'up')
+            run('ip', '-n', 'bjvnet-net-a', 'addr', 'add', '198.18.0.9/30', 'dev', 'net0')
+            query(window)
+            assert window.items['left-port'].observed_label == '설정 다름'
+            run('ip', '-n', 'bjvnet-net-a', 'addr', 'del', '198.18.0.9/30', 'dev', 'net0')
+            query(window)
+        elif target == 'qnx':
+            assert window.items['router'].observed_label == 'UP'
+            assert window.items['up'].observed_label == '게스트 미조회'
+            assert window.panels['dut'].observed_label == '호스트 존재'
+        window.detail_tabs.setCurrentWidget(window.details)
+        window.grab().save(str(folder / 'observed.png'))
+        assert source.read_bytes() == original_source
         if kind == 'linux-qnx-routed':
             active = Path((state / 'current-run').read_text().strip())
             assert load_environment(active / 'environment.json') == document
@@ -155,6 +191,10 @@ def inside(output, outer):
         run('bash', str(script), 'stop')
         run('bash', str(script), 'stop')
         source.write_bytes(original_source)
+        inventory = query(window)
+        assert all(value['state'] == 'missing' for value in inventory.values() if value.get('expected_kind'))
+        assert not (folder / 'build/bjvnet').exists()
+        window.close()
         if kind == 'linux-veth':
             from bjvnet.network_script import export_network_script
             run('bash', str(script), 'start')
@@ -183,7 +223,8 @@ def inside(output, outer):
         rules = run('iptables-save').stdout
         assert 'BJVNET_LAB' not in rules
         report['cases'].append({'definition': kind, 'target': target, 'observed': observed,
-                                'network_did_not_start_apps': True, 'echo': 'passed' if target == 'linux' else 'not_run', 'cleanup': True})
+                                'network_did_not_start_apps': True, 'echo': 'passed' if target == 'linux' else 'not_run',
+                                'configuration_observation_without_controller': True, 'cleanup': True})
 
     # Consumer experience: three files, GUI edits, relocation, both platforms.
     from PySide6.QtCore import QTimer

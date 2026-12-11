@@ -11,8 +11,72 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from runner import EnvironmentRunner
+from bjvnet.config import load_environment
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class StatusTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.application = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.path = Path(self.folder.name) / 'environment.json'
+        self.runner = EnvironmentRunner()
+        self.results = []
+        self.runner.observation_ready.connect(self.results.append)
+        self.document = load_environment(ROOT / 'examples/linux-veth/environment.json')
+        self.addCleanup(self.stop_command)
+
+    def stop_command(self):
+        if self.runner.command_active:
+            self.runner.command.kill()
+            self.runner.command.waitForFinished(3000)
+
+    def wait(self):
+        deadline = time.monotonic() + 8
+        while self.runner.command_active and time.monotonic() < deadline:
+            QTest.qWait(10)
+        self.assertFalse(self.runner.command_active)
+        self.assertEqual(len(self.results), 1)
+
+    def test_cli_observes_a_frozen_draft_without_saving_or_starting_it(self):
+        with patch('runner.os.geteuid', return_value=0):
+            self.runner.status(self.path, 'linux', self.document)
+        temporary = Path(self.runner.status_directory.name)
+        self.document['name'] = 'changed during query'
+        self.wait()
+        self.assertIsNone(self.results[0]['error'])
+        self.assertNotEqual(self.results[0]['document']['name'], 'changed during query')
+        self.assertIn('/ports/left-port', self.results[0]['observation']['resources'])
+        self.assertFalse(self.path.exists())
+        self.assertFalse((self.path.parent / 'build').exists())
+        self.assertFalse(temporary.exists())
+        self.assertFalse(self.runner.active)
+
+    def test_historical_ready_log_is_not_a_structured_observation(self):
+        def launch(process, action, context, extra):
+            process.setProgram(sys.executable)
+            process.setArguments([str(ROOT / 'tests/fixtures/runtime_cli.py'), action,
+                                  '--state-dir', context['state'], *extra])
+            process.start()
+        with patch.object(self.runner, '_launch', side_effect=launch):
+            self.runner.status(self.path, 'linux', self.document)
+        self.wait()
+        self.assertIsNone(self.results[0]['observation'])
+        self.assertTrue(self.results[0]['error'])
+        self.assertIsNone(self.runner.status_directory)
+
+    def test_failed_launch_releases_the_temporary_definition(self):
+        with patch.object(self.runner, '_launch', side_effect=RuntimeError('injected launch failure')):
+            with self.assertRaises(RuntimeError):
+                self.runner.status(self.path, 'linux', self.document)
+        self.assertEqual(len(self.results), 1)
+        self.assertTrue(self.results[0]['error'])
+        self.assertIsNone(self.runner.status_directory)
 
 
 class AuthenticationTests(unittest.TestCase):

@@ -324,6 +324,9 @@ class DiagramBox(QGraphicsRectItem):
     def __init__(self, rect, entity, changed, minimum, parent=None):
         super().__init__(QRectF(0, 0, rect.width(), rect.height()), parent)
         self.entity = entity
+        self.observed_label = '미조회'
+        self.observed_color = QColor('#788594')
+        self.observation_tip_base = None
         self.connected = False
         self.attachment_side = None
         self.side_selected = None
@@ -348,6 +351,20 @@ class DiagramBox(QGraphicsRectItem):
 
     def resize_handle(self):
         return QRectF(self.rect().right() - 14, self.rect().bottom() - 14, 14, 14)
+
+    def paint_observation(self, painter, rect):
+        painter.save()
+        painter.setFont(QFont(QApplication.font().family(), 8))
+        width = min(rect.width(), painter.fontMetrics().horizontalAdvance(self.observed_label) + 18)
+        badge = QRectF(rect.right() - width, rect.top(), width, rect.height())
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self.observed_color)
+        painter.drawEllipse(QPointF(badge.left() + 4, badge.center().y()), 3, 3)
+        painter.setPen(self.observed_color)
+        label = painter.fontMetrics().elidedText(self.observed_label, Qt.TextElideMode.ElideRight, max(0, int(width - 13)))
+        painter.drawText(badge.adjusted(13, 0, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
+        painter.restore()
+        return width + 8
 
     def paint_handle(self, painter):
         rect = self.rect()
@@ -499,12 +516,14 @@ class NamespaceBox(DiagramBox):
         painter.setBrush(QColor("#fcfefd"))
         painter.drawRect(self.rect())
         painter.fillRect(QRectF(0, 0, self.rect().width(), self.header_height), QColor("#eaf3ff") if self.isSelected() else QColor("#f0f5fa"))
+        badge_width = self.paint_observation(painter, QRectF(self.rect().right() - 125, 5, 110, 22))
         font = QFont(QApplication.font().family(), 11)
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QColor("#223c55"))
-        painter.drawText(self.rect().adjusted(15, 6, -15, 0),
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, self.title)
+        title_rect = self.rect().adjusted(15, 6, -15 - badge_width, 0)
+        title = painter.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, max(0, int(title_rect.width())))
+        painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, title)
         painter.setFont(QFont(QApplication.font().family(), 9))
         painter.setPen(MUTED)
         for index, note in enumerate(self.notes):
@@ -536,6 +555,7 @@ class TopologyItem(DiagramBox):
         painter.setBrush(QColor("#edf5ff") if self.isSelected() else QColor("#ffffff"))
         painter.drawRoundedRect(rect, 7, 7)
         fields = self.field_rects()
+        badge_width = self.paint_observation(painter, fields['name'])
         painter.setFont(QFont(QApplication.font().family(), 8 if self.compact else 9))
         painter.setPen(MUTED)
         painter.drawText(fields['role'],
@@ -544,8 +564,9 @@ class TopologyItem(DiagramBox):
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QColor("#223c55"))
-        painter.drawText(fields['name'],
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.entity["name"])
+        name_rect = fields['name'].adjusted(0, 0, -badge_width, 0)
+        name = painter.fontMetrics().elidedText(self.entity['name'], Qt.TextElideMode.ElideRight, max(0, int(name_rect.width())))
+        painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
         if not self.compact:
             addresses = [f["value"] for f in self.entity["fields"]
                          if f["label"] in ("설정된 IP/마스크", "설정된 Windows IP")]

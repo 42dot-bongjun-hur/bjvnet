@@ -42,19 +42,24 @@ def main():
                 save_environment(load_environment(template), path)
                 print('환경 템플릿 생성: ' + str(path))
             return 0
-        if args.action in ('stop', 'status'):
-            from .graph import pending_network, observe_network, stop_network
+        if args.action == 'status':
+            try:
+                document = load_environment(path)
+                definition_error = None
+            except ValueError as exc:
+                document, definition_error = None, str(exc)
+            result = observe_environment(state, document=document, target=args.target)
+            if definition_error:
+                result['definition_error'] = definition_error
+            print(('BJVNET_STATUS ' + json.dumps(result, ensure_ascii=False)) if args.events
+                  else json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+            return 0
+        if args.action == 'stop':
+            from .graph import pending_network, stop_network
             if pending_network(state) or ((state / 'graph.json').exists()
                     and not (state / 'active').exists() and not (state / 'supervisor.json').exists()):
-                if args.action == 'stop':
-                    return stop_network(state)
-                result = observe_network(state)
-            elif args.action == 'stop':
-                return stop_environment(path, args.target, state)
-            else:
-                result = observe_environment(state)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-            return 0
+                return stop_network(state)
+            return stop_environment(path, args.target, state)
         document = load_environment(path)
         if args.action == 'validate':
             print(f"VALID environment.json v{document['schema_version']}: {document['name']}")

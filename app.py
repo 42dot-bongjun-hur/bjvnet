@@ -55,7 +55,10 @@ class MainWindow(QMainWindow):
         self.close_pending = False
         self.rendering_network = False
         self.connect_source = None
+        self.observation = None
+        self.observation_phase = 'idle'
         self.runner = EnvironmentRunner(self)
+        self.runner.observation_ready.connect(self.receive_observation)
         self.route_timer = QTimer(self)
         self.route_timer.setSingleShot(True)
         self.route_timer.timeout.connect(self.update_routes)
@@ -190,12 +193,18 @@ class MainWindow(QMainWindow):
         self.status_button.clicked.connect(self.check_runtime_status)
         self.runtime_label = QLabel(self.runner.message)
         self.runtime_label.setWordWrap(True)
-        for button in (self.run_button, self.stop_button, self.status_button):
+        for button in (self.run_button, self.stop_button):
             runtime_row.addWidget(button)
             button.setVisible(False)
             self.direct_controls.toggled.connect(button.setVisible)
+        runtime_row.addWidget(self.status_button)
+        self.status_button.setToolTip('실행하지 않고 현재 정의의 namespace·NIC·TAP을 조회합니다. namespace 조회에는 관리자 인증이 필요할 수 있습니다.')
         runtime_row.addWidget(self.runtime_label, 1)
         layout.addLayout(runtime_row)
+        self.observation_label = QLabel('현재 망: 조회하지 않음 · 상태 확인으로 기존 자원을 조회할 수 있습니다.')
+        self.observation_label.setWordWrap(True)
+        self.observation_label.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.observation_label)
 
         connections = QHBoxLayout()
         connections.addWidget(QLabel("선 접점"))
@@ -228,10 +237,11 @@ class MainWindow(QMainWindow):
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabel("구성 항목")
+        self.tree.setHeaderLabels(["구성 항목", "현재 상태"])
         self.tree.setMinimumWidth(160)
         self.tree.setUniformRowHeights(True)
-        self.tree.setColumnWidth(0, 235)
+        self.tree.setColumnWidth(0, 165)
+        self.tree.setColumnWidth(1, 90)
         self.tree.currentItemChanged.connect(self.tree_selected)
         splitter.addWidget(self.tree)
         self.scene = QGraphicsScene(self)
@@ -317,6 +327,7 @@ class MainWindow(QMainWindow):
             self.setWindowModified(True)
             self.statusBar().showMessage("미저장 변경 · 환경 파일에 기록하려면 저장하세요. 실제 망에는 아직 적용되지 않았습니다.")
             self.runtime_changed()
+            self.refresh_observed_items()
 
     def confirm_discard(self):
         if not self.dirty:
@@ -404,6 +415,8 @@ class MainWindow(QMainWindow):
             if self.snapshot:
                 self.root_input.setText(self.snapshot['root'])
             return
+        self.observation = None
+        self.observation_label.setText('현재 망: 조회하지 않음 · 상태 확인으로 기존 자원을 조회할 수 있습니다.')
         self.route_timer.stop()
         self.clear_bend_handles()
         self.snapshot = None
@@ -534,13 +547,109 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, '프로젝트 생성 실패', str(exc))
 
     def check_runtime_status(self):
+        if self.runner.command_active:
+            return
         if not self.snapshot and not self.runner.active and not self.runner.cleanup_needed:
             return
         try:
+            self.observation = None
+            self.observation_label.setText('현재 망 조회 중 · 관리자 인증이 필요하면 실행 로그를 확인하세요.')
+            self.refresh_observed_items()
             self.detail_tabs.setCurrentWidget(self.runtime_output)
-            self.runner.status(self.snapshot['root'] if self.snapshot else self.runner.context['path'], self.target)
+            self.runner.status(self.snapshot['root'] if self.snapshot else self.runner.context['path'], self.target,
+                               self.snapshot['document'] if self.snapshot else None)
         except (ValueError, OSError, RuntimeError) as exc:
             self.append_runtime_output(str(exc) + '\n')
+            self.observation_label.setText('현재 망 조회 실패 · 실행 로그를 확인하세요.')
+
+    def receive_observation(self, result):
+        if self.snapshot is None:
+            return
+        current = {key: value for key, value in self.snapshot['document'].items() if key != 'layout'}
+        requested = {key: value for key, value in (result['document'] or {}).items() if key != 'layout'}
+        if result['path'] != self.snapshot['root'] or result['target'] != self.target or requested != current:
+            self.observation_label.setText('조회 중 구성이 변경됐습니다 · 현재 구성을 다시 조회하세요.')
+            return
+        observation, error = result['observation'], result['error']
+        if not error:
+            try:
+                timestamp = datetime.fromisoformat(observation['observed_at']).astimezone()
+                when = timestamp.strftime('%H:%M:%S')
+                if any(observation.get(name + 'ns') != os.readlink('/proc/self/ns/' + name) for name in ('net', 'mnt')):
+                    raise ValueError('GUI와 다른 network/mount namespace에서 조회했습니다')
+            except (KeyError, TypeError, ValueError) as exc:
+                error = str(exc)
+        if error:
+            self.observation = None
+            self.observation_label.setText('현재 망 조회 실패 · ' + error)
+        else:
+            self.observation = {**result, 'document': deepcopy(current), 'display_time': timestamp.strftime('%Y-%m-%d %H:%M:%S %Z')}
+            self.observation_label.setText(f'현재 망 관측: {when} · 조회 시점의 존재·UP/DOWN 표시 · 소유 여부·앱·통신은 미확인')
+        self.refresh_observed_items()
+        if not error:
+            self.detail_tabs.setCurrentWidget(self.details)
+
+    def observed_state(self, entity):
+        resource = None
+        if self.observation:
+            resources = self.observation['observation']['resources']
+            resource = next((resources[source['pointer']] for source in entity['sources'] if source['pointer'] in resources), None)
+        if resource is None:
+            return '미조회', '#788594', ['실제 실행 상태: 조회하지 않음']
+        state, kind = resource.get('state'), resource.get('kind')
+        if state == 'missing':
+            label, color = '없음', '#788594'
+        elif state == 'unavailable':
+            label, color = '조회 불가', '#a56a13'
+        elif state == 'unobserved':
+            label, color = ('게스트 미조회' if kind == 'guest' else '미조회'), '#788594'
+        elif state == 'present' and kind != 'interface':
+            label, color = ('호스트 존재' if kind == 'qemu_namespace' else '존재'), '#2f73ad'
+        elif state == 'present':
+            label, color = ('UP', '#228453') if resource.get('up') else ('DOWN', '#a56a13')
+            if resource.get('address_match') is False or resource.get('kind_match') is False:
+                label, color = '설정 다름', '#b44b3f'
+        else:
+            label, color = '조회 불가', '#a56a13'
+        lines = ['실제 자원 관측: ' + label, '조회 시각: ' + self.observation['display_time']]
+        if resource.get('reason'):
+            lines.append(resource['reason'])
+        if kind == 'interface' and state == 'present':
+            lines += ['현재 인터페이스: ' + resource.get('interface', ''),
+                      '현재 상태: ' + ('UP' if resource.get('up') else 'DOWN'),
+                      '현재 IPv4: ' + (' · '.join(resource.get('addresses', [])) or '주소 없음'),
+                      '현재 종류: ' + str(resource.get('actual_kind') or '일반 NIC'),
+                      'carrier: ' + ('있음' if resource.get('carrier') else '없음/미보고')]
+            if resource.get('address_match') is False:
+                lines.append('설정된 주소와 현재 주소가 다릅니다')
+            if resource.get('kind_match') is False:
+                lines.append('설정된 종류와 현재 종류가 다릅니다')
+        if kind == 'qemu_namespace':
+            lines.append('QEMU용 호스트 namespace 관측입니다. QNX 게스트 부팅·NIC는 미조회입니다')
+        lines.append('존재 여부는 소유·통신 성공을 뜻하지 않습니다. 기존 자원은 자동 인수하거나 종료하지 않습니다')
+        return label, color, lines
+
+    def refresh_observed_items(self):
+        if self.snapshot is None:
+            return
+        if self.observation and (self.observation['path'] != self.snapshot['root'] or self.observation['target'] != self.target
+                                 or self.observation['document'] != {key: value for key, value in self.snapshot['document'].items() if key != 'layout'}):
+            self.observation = None
+            self.observation_label.setText('구성이 변경됐습니다 · 현재 망 상태를 다시 조회하세요.')
+        for id, box in self.items.items():
+            label, color, lines = self.observed_state(box.entity)
+            box.observed_label, box.observed_color = label, QColor(color)
+            if box.observation_tip_base is None:
+                box.observation_tip_base = box.toolTip()
+            box.setToolTip(box.observation_tip_base + '\n\n' + '\n'.join(lines))
+            box.update()
+            if id in self.tree_items:
+                item = self.tree_items[id]
+                item.setText(1, label)
+                item.setForeground(1, QColor(color))
+                item.setToolTip(1, '\n'.join(lines))
+        if self.selected in self.items:
+            self.select_entity(self.selected)
 
     def append_runtime_output(self, text):
         cursor = self.runtime_output.textCursor()
@@ -552,6 +661,12 @@ class MainWindow(QMainWindow):
     def runtime_changed(self):
         active = self.runner.active
         command = self.runner.command_active
+        if self.runner.phase != self.observation_phase:
+            self.observation_phase = self.runner.phase
+            if self.observation:
+                self.observation = None
+                self.observation_label.setText('실행 상태가 변경됐습니다 · 현재 망 상태를 다시 조회하세요.')
+                self.refresh_observed_items()
         self.run_button.setText('저장 후 실행' if self.dirty else '환경 실행')
         owned = active or self.runner.cleanup_needed
         self.script_button.setEnabled(self.snapshot is not None)
@@ -647,6 +762,7 @@ class MainWindow(QMainWindow):
         fields = data["dut"]["fields"]
         self.service_label.setText(" / ".join(f"{f['label'][:3]} {f['value']}" for f in fields if f["label"] in ("UDP 서비스 포트", "TCP 서비스 포트")))
         self.select_entity(self.selected)
+        self.refresh_observed_items()
         self.canvas.fit()
 
     def clear_view(self):
@@ -881,7 +997,8 @@ class MainWindow(QMainWindow):
         view = self.snapshot["views"][self.target]
         link = next(link for link in view["links"] if (link["a"], link["b"]) == key)
         a, b = (self.items[id].entity for id in key)
-        lines = [f"연결: {a['name']} ↔ {b['name']}", link["kind"], "실제 실행 상태: 조회하지 않음", "",
+        states = ' / '.join(f"{entity['name']}: " + self.observed_state(entity)[0].replace('미조회', '조회하지 않음') for entity in (a, b))
+        lines = [f"연결: {a['name']} ↔ {b['name']}", link["kind"], '현재 끝점 관측: ' + states, '연결·통신 성공은 별도 확인이 필요합니다', "",
                  f"시작 공간: {a['namespace']}", f"끝 공간: {b['namespace']}", ""]
         for field in link.get("fields", []):
             lines += [field["label"], field["value"], ""]
@@ -1101,7 +1218,7 @@ class MainWindow(QMainWindow):
         self.update_connection_markers()
         entity = self.items[id].entity
         space_label = "호스트 QEMU namespace" if self.target == "qnx" and id == "dut" else "namespace / 실행 공간"
-        lines = [entity["name"], entity["role"], "", "실제 실행 상태: 조회하지 않음", "",
+        lines = [entity["name"], entity["role"], "", *self.observed_state(entity)[2], "",
                  space_label, entity["namespace"], ""]
         evidence = {}
 
@@ -1252,6 +1369,7 @@ class MainWindow(QMainWindow):
                     self.details.setPlainText('노드 추가 → 포트 추가 → 포트 연결로 네트워크를 그리세요.\n저장한 연결대로 Linux 네트워크를 실행합니다.')
                     self.update_json_sources([{'pointer': '/nodes'}])
                 self.scene.setSceneRect(self.base_scene_rect.united(self.scene.itemsBoundingRect().adjusted(-20, -20, 20, 20)))
+                self.refresh_observed_items()
                 self.canvas.fit()
         finally:
             self.rendering_network = False

@@ -4,6 +4,10 @@
 
 Linux namespace·veth와 QNX/QEMU TAP 네트워크를 구성하는 로컬 GUI 도구입니다. **그린 네트워크를 읽을 수 있는 실행 스크립트로 만들고, TCP/UDP echo로 연결을 확인**합니다. 응용 프로그램과 그 시험 판정은 각 프로젝트에서 관리합니다.
 
+[![bjVNet GUI에서 이미 존재하는 namespace와 UP 상태인 veth 포트를 조회한 화면](docs/images/live-status.png)](docs/images/live-status.png)
+
+Linux veth 예제의 자원을 **상태 확인**으로 조회한 실제 GUI 화면입니다. 왼쪽 목록과 구성도에 namespace 존재 여부·포트 UP/DOWN을 표시하고, 오른쪽에는 현재 주소·종류·조회 시각을 표시합니다. 존재 여부와 UP 표시는 소유·통신 성공과 구분합니다. 이미지를 누르면 확대할 수 있습니다.
+
 처음 사용한다면 [사용자 가이드: 설치부터 GUI 편집·TCP/UDP echo·종료까지 따라 하기](docs/user-guide.md)를 참고하세요.
 
 ```text
@@ -77,6 +81,8 @@ QNX는 호스트 TAP 준비와 QEMU 기동 명령 생성을 지원합니다. vmx
 
 노드·포트·연결선 작성, 이름·IP·QEMU 설정 더블클릭 편집, 박스 이동·크기·접점·꺾임·정렬·확대/축소, JSON 위치 조회를 지원합니다. 배치와 실행 설정은 분리합니다.
 
+항상 보이는 **상태 확인**으로 실행 전에도 현재 정의의 namespace·NIC·호스트 TAP을 조회할 수 있습니다. 스크립트나 다른 도구가 만든 자원도 관측하며, UP/DOWN·없음·설정 다름·조회 불가를 구분합니다. 조회 결과는 파일에 저장하지 않고, 조회 시각과 함께 표시합니다. 설정·실행 상태가 바뀌면 다시 조회해야 합니다. 기존 자원을 자동 인수·종료하지 않으며, QNX 게스트 NIC는 호스트 TAP과 별도로 미조회로 표시합니다.
+
 WSLg에서는 시작할 때 Windows 주 모니터의 표시 배율을 읽어 앱 전체에 적용합니다. Windows 설정은 변경하지 않습니다. 명시적인 Qt 배율 환경변수는 우선하며 조회 실패 시 Qt 기본 동작을 따릅니다. 기본 글꼴은 10pt입니다. 모니터별 배율 자동 전환은 지원하지 않습니다. **Ctrl+1**은 구성도 100%, **Ctrl+0**은 화면에 맞춤입니다.
 
 v2는 자유 Linux namespace/veth 그래프입니다. v1은 Linux/QNX 상·하위 고정 네트워크입니다. 임의 라우트·NAT·bridge·TAP·QEMU를 자유 그래프에서 편집하는 기능은 후속 범위입니다. [환경 파일 계약](docs/environment-format.md)을 참고하세요.
@@ -99,6 +105,12 @@ QT_QPA_PLATFORM=wayland .venv/bin/python -m unittest discover -s tests -p '*gui.
 ```
 
 회귀 검사는 실제 시험망을 자동 시작하지 않습니다. 별도 실기동 검사는 독립 user/net/mount/PID namespace에서 GUI 저장·망 기동·TCP/UDP echo·설정 불일치 거절·실패 정리·정상 종료를 확인합니다. `cc`, iproute2, iptables 등 검사 도구가 필요합니다. 결과는 `build/`에 기록하며 호스트 기본 망이나 외부 프로젝트는 수정하지 않습니다.
+
+## 기여와 보안 신고
+
+버그 제보·기능 제안·PR 방법과 개발환경·검사 명령은 [기여 안내](CONTRIBUTING.md)에 정리했습니다. 기본 CI는 PR과 `main` 푸시에서 Linux/Python 3.10 일반 회귀 검사와 패키지 빌드를 수행합니다. 실제 시험망 검사는 별도로 실행하며 패키지는 자동 배포하지 않습니다.
+
+취약점은 공개 Issue 대신 [보안 정책](SECURITY.md)의 비공개 신고 경로를 사용해 주세요.
 
 ## 라이선스와 의존성
 

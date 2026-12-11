@@ -6,6 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import json
+from copy import deepcopy
+from datetime import datetime, timezone
+import os
 import sys
 import time
 
@@ -72,6 +75,21 @@ class NativeTests(unittest.TestCase):
         QTest.mouseClick(self.window.canvas.viewport(), Qt.MouseButton.LeftButton, pos=point)
         self.app.processEvents()
         self.assertEqual(self.window.selected, id)
+
+    def test_qnx_status_observes_host_resources_without_marking_the_guest_ready(self):
+        self.window.change_view('qnx')
+        self.window.receive_observation({
+            'path': str(self.root / ENV), 'target': 'qnx', 'document': deepcopy(self.window.snapshot['document']), 'error': None,
+            'observation': {'observed_at': datetime.now(timezone.utc).isoformat(), 'target': 'qnx',
+                            'netns': os.readlink('/proc/self/ns/net'), 'mntns': os.readlink('/proc/self/ns/mnt'), 'resources': {
+                                '/nodes/qnx': {'state': 'present', 'kind': 'qemu_namespace'},
+                                '/network/qnx/up/tap': {'state': 'present', 'kind': 'interface', 'up': True, 'carrier': False},
+                                '/network/qnx/up': {'state': 'unobserved', 'kind': 'guest'}}}})
+        self.assertEqual(self.window.panels['dut'].observed_label, '호스트 존재')
+        self.assertEqual(self.window.items['router'].observed_label, 'UP')
+        self.assertEqual(self.window.items['up'].observed_label, '게스트 미조회')
+        self.window.select_entity('dut')
+        self.assertIn('QNX 게스트 부팅·NIC는 미조회', self.window.details.toPlainText())
 
     def json_pointers(self):
         return '\n'.join(self.window.json_locations.itemData(i) for i in range(self.window.json_locations.count()))

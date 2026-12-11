@@ -1,5 +1,7 @@
 """Network-only supervision and recorded resource ownership."""
 from hashlib import sha256
+from datetime import datetime, timezone
+from ipaddress import IPv4Interface
 import json
 import os
 from pathlib import Path
@@ -168,7 +170,7 @@ def stop_environment(path, target, state):
 
 
 
-def observe_environment(state):
+def _observe_recorded_environment(state):
     state = Path(state).resolve()
     result = {'controller': 'stopped', 'recorded_target': None, 'ports': {}}
     for name, record in (('net', 'netns'), ('mnt', 'mntns')):
@@ -201,4 +203,129 @@ def observe_environment(state):
         result['ports'][namespace + '/' + nic] = [
             {'addresses': [f"{address['local']}/{address['prefixlen']}" for address in row['addr_info'] if address['family'] == 'inet'],
              'flags': row['flags']} for row in rows]
+    return result
+
+
+def _observe_configuration(document, target):
+    """Read configured resources without relying on ownership journals."""
+    validate_environment(document)
+    if target not in ('linux', 'qnx') or (document['schema_version'] == 2 and target != 'linux'):
+        raise ValueError('이 정의에서 지원하지 않는 네트워크 대상입니다')
+    resources = {}
+    def namespace(pointer, name, kind='namespace'):
+        resources[pointer] = {'kind': kind, 'namespace': name}
+    def interface(pointer, name, scope, addresses=None, kind=None):
+        resources[pointer] = {'kind': 'interface', 'namespace': scope, 'interface': name,
+                              'expected_addresses': [str(IPv4Interface(value)) for value in addresses] if addresses is not None else None,
+                              'expected_kind': kind}
+    if document['schema_version'] == 2:
+        for id, node in document['nodes'].items():
+            namespace('/nodes/' + id, node['namespace'])
+        for id, port in document['ports'].items():
+            interface('/ports/' + id, port['name'], document['nodes'][port['node']]['namespace'], port['addresses'], 'veth')
+    else:
+        network, nodes = document['network'], document['nodes']
+        address = lambda role: '{ip}/{prefix}'.format(**network['addresses'][role])
+        namespace('/network', '')
+        namespace('/nodes/' + target, nodes[target], 'qemu_namespace' if target == 'qnx' else 'namespace')
+        namespace('/nodes/peer', nodes['peer'])
+        resources['/host/windows_ip'] = {'kind': 'external', 'state': 'unobserved', 'reason': '외부 Windows 노드는 조회하지 않습니다'}
+        resources['/network/addresses/snat'] = {'kind': 'application', 'state': 'unobserved', 'reason': '응용 프로그램은 조회하지 않습니다'}
+        interface('/host/interface', document['host']['interface'], '')
+        if target == 'linux':
+            for key, scope, roles in (('router', '', ('snat', 'probe')), ('peer', nodes['peer'], ('peer',)),
+                                      ('up', nodes['linux'], ('dut_up',)), ('down', nodes['linux'], ('dut_down',))):
+                interface('/network/linux/' + key, network['linux'][key], scope, map(address, roles), 'veth')
+        else:
+            for side, scope, roles in (('up', '', ('snat', 'probe')), ('down', nodes['peer'], ('peer',))):
+                pointer = '/network/qnx/' + side
+                interface(pointer + '/tap', network['qnx'][side]['tap'], scope, map(address, roles), 'tap')
+                resources[pointer] = {'kind': 'guest', 'state': 'unobserved', 'reason': 'QNX 게스트 NIC는 호스트에서 조회하지 않습니다'}
+
+    deadline = time.monotonic() + 10
+    def read(arguments):
+        try:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None, '전체 조회 시간 초과'
+            result = subprocess.run(['ip', *arguments], capture_output=True, text=True, timeout=min(3, remaining))
+            if result.returncode:
+                return None, result.stderr.strip() or 'ip 조회 실패'
+            rows = json.loads(result.stdout)
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                raise ValueError('ip 조회 결과 형식 오류')
+            return rows, None
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            return None, str(exc)
+
+    rows, namespace_error = read(['-j', 'netns', 'list'])
+    spaces = set()
+    if rows is not None and not all(isinstance(row.get('name'), str) for row in rows):
+        namespace_error = 'namespace 조회 결과 형식 오류'
+    elif rows is not None:
+        spaces = {row['name'] for row in rows}
+    inventories = {}
+    for resource in resources.values():
+        if 'state' in resource:
+            continue
+        scope = resource['namespace']
+        if scope and namespace_error:
+            resource.update(state='unavailable', reason=namespace_error)
+        elif scope and scope not in spaces:
+            resource.update(state='missing', reason='namespace가 존재하지 않습니다')
+        elif resource['kind'] != 'interface':
+            resource['state'] = 'present'
+        else:
+            if scope not in inventories:
+                inventories[scope] = read([*(['-n', scope] if scope else []), '-j', '-d', 'addr', 'show'])
+            interfaces, error = inventories[scope]
+            if error:
+                resource.update(state='unavailable', reason=error)
+                continue
+            row = next((row for row in interfaces if row.get('ifname') == resource['interface']), None)
+            if row is None:
+                resource.update(state='missing', reason='인터페이스가 존재하지 않습니다')
+                continue
+            flags = row.get('flags')
+            addresses = row.get('addr_info')
+            if not isinstance(flags, list) or not isinstance(addresses, list):
+                resource.update(state='unavailable', reason='인터페이스 조회 결과 형식 오류')
+                continue
+            try:
+                addresses = [str(IPv4Interface(f"{item['local']}/{item['prefixlen']}")) for item in addresses if item.get('family') == 'inet']
+                info = row.get('linkinfo', {})
+                kind = info.get('info_kind')
+                if kind == 'tun':
+                    kind = info.get('info_data', {}).get('type', kind)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                resource.update(state='unavailable', reason='인터페이스 조회 결과 형식 오류')
+                continue
+            resource.update(state='present', flags=flags, addresses=addresses, ifindex=row.get('ifindex'),
+                            up='UP' in flags, carrier='LOWER_UP' in flags and 'NO-CARRIER' not in flags, actual_kind=kind,
+                            address_match=set(addresses) == set(resource['expected_addresses']) if resource['expected_addresses'] is not None else None,
+                            kind_match=kind == resource['expected_kind'] if resource['expected_kind'] else None)
+    return {'observed_at': datetime.now(timezone.utc).isoformat(), 'target': target,
+            'netns': os.readlink('/proc/self/ns/net'), 'mntns': os.readlink('/proc/self/ns/mnt'), 'resources': resources}
+
+
+def observe_environment(state, *, document=None, target='linux'):
+    """Observe recorded ownership and, optionally, the current configured resources.
+
+    Resource presence is independent of controller state and does not claim
+    ownership, application readiness or communication success.
+    """
+    from .graph import pending_network, observe_network
+    state = Path(state)
+    try:
+        if pending_network(state) or ((state / 'graph.json').exists()
+                and not (state / 'active').exists() and not (state / 'supervisor.json').exists()):
+            result = observe_network(state)
+        else:
+            result = _observe_recorded_environment(state)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as exc:
+        if document is None:
+            raise
+        result = {'controller': 'unavailable', 'record_error': str(exc)}
+    if document is not None:
+        result['observation'] = _observe_configuration(document, target)
     return result

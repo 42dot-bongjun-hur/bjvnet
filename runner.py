@@ -1,18 +1,23 @@
 """Qt process ownership for the existing bjvnet lifecycle CLI."""
 import codecs
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
 import shlex
 import shutil
 import sys
+import tempfile
 
 from PySide6.QtCore import QObject, QProcess, Signal
+
+from bjvnet.config import save_environment
 
 
 class EnvironmentRunner(QObject):
     changed = Signal()
     output = Signal(str)
+    observation_ready = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -25,6 +30,9 @@ class EnvironmentRunner(QObject):
         self.process = QProcess(self)
         self.command = QProcess(self)
         self.command_action = None
+        self.command_buffer = ''
+        self.status_context = None
+        self.status_directory = None
         self.buffer = ''
         self.decoder = codecs.getincrementaldecoder('utf-8')('replace')
         self.command_decoder = codecs.getincrementaldecoder('utf-8')('replace')
@@ -48,7 +56,9 @@ class EnvironmentRunner(QObject):
     def _launch(self, process, action, context, extra=()):
         if process is self.command:
             self.command_decoder.reset()
-        args = [sys.executable, '-m', 'bjvnet', action, '--environment', context['path'],
+        definition = (str(Path(self.status_directory.name) / 'environment.json')
+                      if action == 'status' and self.status_directory else context['path'])
+        args = [sys.executable, '-m', 'bjvnet', action, '--environment', definition,
                 '--target', context['target'], '--state-dir', context['state'], *extra]
         if os.geteuid() != 0:
             if shutil.which('pkexec'):
@@ -123,16 +133,51 @@ class EnvironmentRunner(QObject):
                 self.output.emit(self.message + '\n')
         self.changed.emit()
 
-    def status(self, path, target):
+    def status(self, path, target, document=None):
         if self.command_active:
             return
-        context = self.context if self.active or self.cleanup_needed else {
-            'path': str(Path(path).resolve()), 'target': target,
-            'state': str(Path(path).resolve().parent / 'build/bjvnet')}
+        path = Path(path).resolve()
+        context = {'path': str(path), 'target': target,
+                   'state': self.context['state'] if self.active or self.cleanup_needed else str(path.parent / 'build/bjvnet')}
+        self.status_context = {**context, 'document': deepcopy(document)}
+        self.command_buffer = ''
+        self.command_decoder.reset()
         self.command_action = 'status'
         self.output.emit('\n=== 현재 상태 조회 · 이전 READY 로그는 실행 증거가 아닙니다 ===\n')
-        self._launch(self.command, 'status', context)
+        try:
+            if document is not None:
+                self.status_directory = tempfile.TemporaryDirectory(prefix='bjvnet-observe-')
+                save_environment(document, Path(self.status_directory.name) / 'environment.json')
+            self._launch(self.command, 'status', context, ['--events'])
+        except (OSError, ValueError, RuntimeError):
+            self.command_action = None
+            self._finish_status('조회 명령을 시작하지 못했습니다')
+            raise
         self.changed.emit()
+
+    def _finish_status(self, error=None):
+        context, self.status_context = self.status_context, None
+        try:
+            if context is None:
+                return
+            observation = None
+            if error is None:
+                try:
+                    events = [json.loads(line[len('BJVNET_STATUS '):]) for line in self.command_buffer.splitlines()
+                              if line.startswith('BJVNET_STATUS ')]
+                    observation = events[-1]['observation'] if events else None
+                    if (not isinstance(observation, dict) or observation.get('target') != context['target']
+                            or not isinstance(observation.get('resources'), dict)
+                            or not isinstance(observation.get('observed_at'), str)
+                            or not all(isinstance(value, dict) for value in observation['resources'].values())):
+                        raise ValueError('현재 자원의 조회 결과가 없습니다')
+                except (ValueError, KeyError, TypeError) as exc:
+                    error = str(exc)
+            self.observation_ready.emit({**context, 'observation': observation if error is None else None, 'error': error})
+        finally:
+            if self.status_directory is not None:
+                self.status_directory.cleanup()
+                self.status_directory = None
 
     def _read_run(self):
         text = self.decoder.decode(bytes(self.process.readAllStandardOutput()))
@@ -181,15 +226,23 @@ class EnvironmentRunner(QObject):
             self.changed.emit()
 
     def _read_command(self):
-        self.output.emit(self.command_decoder.decode(bytes(self.command.readAllStandardOutput())))
+        text = self.command_decoder.decode(bytes(self.command.readAllStandardOutput()))
+        if self.command_action == 'status':
+            self.command_buffer += text
+        self.output.emit(text)
 
     def _command_finished(self, code, exit_status):
         self._read_command()
-        self.output.emit(self.command_decoder.decode(b'', final=True))
+        tail = self.command_decoder.decode(b'', final=True)
+        self.command_buffer += tail
+        self.output.emit(tail)
         action = self.command_action
         self.command_action = None
         self.output.emit(f'\n{action} 종료 코드: {code}\n')
         self._report_authentication_failure(self.command, code)
+        if action == 'status':
+            self._finish_status(None if code == 0 and exit_status == QProcess.ExitStatus.NormalExit
+                                else '현재 상태를 조회하지 못했습니다. 관리자 인증과 실행 로그를 확인하세요')
         if action == 'stop' and code != 0:
             self.stop_requested = False
             self.phase = 'stop_failed'
@@ -213,4 +266,6 @@ class EnvironmentRunner(QObject):
             self.stop_requested = False
             if action == 'stop':
                 self.phase = 'stop_failed'
+            elif action == 'status':
+                self._finish_status('조회 명령을 시작하지 못했습니다: ' + self.command.errorString())
             self.changed.emit()

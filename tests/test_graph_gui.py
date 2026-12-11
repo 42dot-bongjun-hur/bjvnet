@@ -1,5 +1,8 @@
 """Edit an executable graph through the actual Qt controls."""
 from pathlib import Path
+from copy import deepcopy
+from datetime import datetime, timezone
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -199,6 +202,87 @@ class GraphGuiTests(unittest.TestCase):
         a, b, pa, pb = self.pair()
         self.assertTrue(self.window.save())
         self.assertIn('netns draw-a', self.path.with_name('network.sh').read_text())
+
+    def observed_report(self, resources, *, error=None):
+        return {'path': str(self.path), 'target': 'linux', 'document': deepcopy(self.window.snapshot['document']),
+                'observation': {'observed_at': datetime.now(timezone.utc).isoformat(), 'target': 'linux',
+                                'netns': os.readlink('/proc/self/ns/net'), 'mntns': os.readlink('/proc/self/ns/mnt'),
+                                'resources': resources}, 'error': error}
+
+    def test_status_is_visible_without_direct_controls_and_queries_unsaved_configuration(self):
+        self.assertFalse(self.window.direct_controls.isChecked())
+        self.assertTrue(self.window.status_button.isVisible())
+        before = self.path.read_bytes()
+        self.window.snapshot['document']['name'] = 'unsaved observation'
+        self.window.mark_dirty()
+        with patch.object(self.window.runner, 'status') as query, patch.object(self.window.runner, 'start') as start:
+            self.window.status_button.click()
+        query.assert_called_once()
+        self.assertEqual(query.call_args.args[2]['name'], 'unsaved observation')
+        start.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertTrue(self.window.dirty)
+
+    def test_observed_badges_are_ephemeral_and_layout_does_not_invalidate_them(self):
+        a, b, pa, pb = self.pair()
+        self.assertTrue(self.window.save())
+        before = self.path.read_bytes()
+        self.window.detail_tabs.setCurrentWidget(self.window.runtime_output)
+        self.window.receive_observation(self.observed_report({
+            '/nodes/' + a: {'state': 'present', 'kind': 'namespace'},
+            '/ports/' + pa: {'state': 'present', 'kind': 'interface', 'up': True, 'addresses': ['198.18.0.1/30']},
+            '/ports/' + pb: {'state': 'present', 'kind': 'interface', 'up': False}}))
+        self.assertEqual(self.window.items[pa].observed_label, 'UP')
+        self.assertEqual(self.window.tree_items[pb].text(1), 'DOWN')
+        self.assertEqual(self.window.panels[a].observed_label, '존재')
+        self.assertIs(self.window.detail_tabs.currentWidget(), self.window.details)
+        self.assertFalse(self.window.dirty)
+        self.window.select_entity(pa)
+        self.assertIn('현재 IPv4: 198.18.0.1/30', self.window.details.toPlainText())
+        self.window.panels[a].setPos(60, 80)
+        self.app.processEvents()
+        self.assertEqual(self.window.items[pa].observed_label, 'UP')
+        self.assertEqual(self.path.read_bytes(), before)
+        self.window.snapshot['document']['ports'][pa]['addresses'] = ['198.18.0.9/30']
+        self.window.mark_dirty()
+        self.assertIsNone(self.window.observation)
+        self.assertEqual(self.window.items[pa].observed_label, '미조회')
+
+    def test_missing_unavailable_and_mismatched_resources_have_distinct_states(self):
+        a, b, pa, pb = self.pair()
+        self.window.receive_observation(self.observed_report({
+            '/nodes/' + a: {'state': 'missing', 'kind': 'namespace'},
+            '/ports/' + pa: {'state': 'unavailable', 'kind': 'interface', 'reason': 'Permission denied'},
+            '/ports/' + pb: {'state': 'present', 'kind': 'interface', 'up': True, 'address_match': False}}))
+        self.assertEqual(self.window.panels[a].observed_label, '없음')
+        self.assertEqual(self.window.items[pa].observed_label, '조회 불가')
+        self.assertEqual(self.window.items[pb].observed_label, '설정 다름')
+        self.window.select_entity(pa)
+        self.assertIn('Permission denied', self.window.details.toPlainText())
+
+    def test_late_results_and_failed_refresh_cannot_restore_old_green_badges(self):
+        a, b, pa, pb = self.pair()
+        report = self.observed_report({'/ports/' + pa: {'state': 'present', 'kind': 'interface', 'up': True}})
+        self.window.receive_observation(report)
+        self.assertEqual(self.window.items[pa].observed_label, 'UP')
+        self.window.receive_observation(self.observed_report({}, error='authentication cancelled'))
+        self.assertEqual(self.window.items[pa].observed_label, '미조회')
+        self.window.snapshot['document']['ports'][pa]['name'] = 'renamed'
+        self.window.mark_dirty()
+        self.window.receive_observation(report)
+        self.assertIsNone(self.window.observation)
+        self.assertIn('다시 조회', self.window.observation_label.text())
+
+    def test_results_from_a_different_namespace_are_not_applied(self):
+        a, b, pa, pb = self.pair()
+        report = self.observed_report({'/ports/' + pa: {'state': 'present', 'kind': 'interface', 'up': True}})
+        for key in ('netns', 'mntns'):
+            with self.subTest(key=key):
+                changed = deepcopy(report)
+                changed['observation'][key] = 'namespace:[other]'
+                self.window.receive_observation(changed)
+                self.assertIsNone(self.window.observation)
+                self.assertEqual(self.window.items[pa].observed_label, '미조회')
 
     def test_save_as_creates_a_portable_project_and_preserves_the_original(self):
         self.pair()

@@ -6,11 +6,27 @@
 
 ## 자동 검사
 
+기본 [GitHub Actions CI](../.github/workflows/ci.yml)는 Ubuntu 24.04/Python 3.10에서 일반 회귀 검사와 소스·wheel 빌드 및 메타데이터 검사를 수행한다. GUI 검사는 Qt offscreen을 사용한다. CI는 시험망을 기동하거나 패키지를 배포하지 않는다. 실기동 검사는 아래 두 스크립트로 별도 실행한다.
+
 - 일반 회귀 검사: 데이터 계약, GUI 편집·배치·저장, 생성물 재현, 스크립트 구문, 프로세스 소유와 종료, echo 루프백.
+- 상태 관측 회귀 검사: 실행 기록 없는 자원 조회, 권한 오류·부재 구분, 주소·종류 불일치, 미저장 편집본 조회와 응답 지연 시 폐기, QNX 호스트·게스트 구분.
 - `scripts/check_network_scripts.py`: 독립 user/net/mount/PID namespace에서 GUI 생성·저장, Linux/QNX 호스트 망, 실제 TCP/UDP echo, 폴더 이동, 설정 불일치 거절, 중복 기동 거절, 사용 중인 namespace 보존, 부분 실패 정리와 forwarding/NAT 반환.
 - `scripts/check_network.py`: 격리 환경에서 GUI로 노드·포트·연결을 만들고 실행·통신·연결 변경·재실행·종료를 확인.
 
 두 실기동 검사는 호스트 기본 망이나 외부 프로젝트를 변경하지 않는다. 입력 소스와 외부 namespace가 바뀌지 않았는지도 결과에 기록한다. 보고서는 `build/`에 남긴다.
+
+`scripts/check_network_scripts.py`는 스크립트로 만든 기존 망을 GUI 실행기 없이 조회한다. 기동 전 부재·기동 후 UP·DOWN 전환·주소 불일치·종료 후 부재와 QNX TAP/게스트 구분을 확인한다. `scripts/check_network.py`는 GUI 실행기와 현재 자원 표시가 일치하는지도 확인한다.
+
+## 실행 전 현재 자원 조회
+
+GUI의 **상태 확인** 또는 다음 CLI를 사용한다. CLI도 `status`로 자원을 만들거나 인수하지 않는다. namespace 내부 조회 권한이 없으면 해당 자원은 `조회 불가`이며 `없음`으로 처리하지 않는다.
+
+```sh
+.venv/bin/bjvnet status --environment examples/linux-veth/environment.json
+.venv/bin/bjvnet status --environment examples/linux-qnx-routed/environment.json --target qnx
+```
+
+결과의 실행기·소유 기록과 `observation`의 현재 정의 기반 관측은 별개다. 실행기가 없더라도 기존 자원은 관측할 수 있다. 존재·UP·주소 일치만으로 소유권, 앱 준비나 통신 성공을 판정하지 않는다. GUI는 network/mount namespace가 다른 응답과 조회 도중 실행 설정이 달라진 응답을 현재 구성에 적용하지 않는다. 조회는 수동이며 결과에 조회 시각을 표시한다.
 
 ## QNX와 플랫폼 한계
 

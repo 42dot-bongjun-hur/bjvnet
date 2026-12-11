@@ -112,6 +112,11 @@ def inside(output, outer):
             assert actual['ports'][id]['state'] == 'owned', actual
             assert actual['ports'][id]['addresses'] == port['addresses'], actual
             assert 'UP' in actual['ports'][id]['flags'], actual
+        window.status_button.click()
+        wait(lambda: not window.runner.command_active)
+        assert window.observation is not None, window.runtime_output.toPlainText()
+        for id in expected['ports']:
+            assert window.items[id].observed_label == 'UP'
         report['cases'].append({'case': 'GUI start → JSON endpoints → real namespaces/veth', 'observed': actual})
 
     def echo_check(client_namespace, server_namespace, address):
