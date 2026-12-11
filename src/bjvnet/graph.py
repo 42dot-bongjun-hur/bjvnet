@@ -54,8 +54,11 @@ def plan_network(document):
                                'argv': _ip(document, port['node'], 'addr', 'add', address, 'dev', port['name'])})
         operations.append({'kind': 'configure', 'id': id,
                            'argv': _ip(document, port['node'], 'link', 'set', 'dev', port['name'], 'up')})
-    return {'schema_version': 2, 'name': document['name'], 'operations': operations,
+    plan = {'schema_version': 2, 'name': document['name'], 'operations': operations,
             'links': deepcopy(document['links']), 'execution': 'iproute2'}
+    if document.get('udp_relays'):
+        plan['udp_relays'] = deepcopy(document['udp_relays'])
+    return plan
 
 
 def _command(argv, *, log=True):
@@ -121,6 +124,8 @@ def _preflight(document):
 def _cleanup(state, journal, document):
     if any(os.readlink('/proc/self/ns/' + name) != value for name, value in journal['context'].items()):
         raise RuntimeError('생성 당시의 network/mount namespace에서만 정리할 수 있습니다')
+    from .internal.udp_relay import stop_relays
+    stop_relays(state / 'udp-relays')
     # Check the complete ownership set before deleting any part of the graph.
     for id, inode in journal['nodes'].items():
         node = document['nodes'][id]
@@ -221,6 +226,8 @@ def start_network(path, state, *, events=False, expected_sha256=None):
             print('BJVNET_RUN ' + json.dumps(event), flush=True)
         if not _apply_operations(document, state, journal, plan['operations'], lambda: stopping):
             return 0
+        from .internal.udp_relay import start_relays
+        start_relays(document.get('udp_relays', []), state / 'udp-relays', 'linux')
         print('NETWORK_READY · 구성 완료 · 통신 판정은 별도 검사', flush=True)
         if events:
             print('BJVNET_RUN ' + json.dumps(dict(event, phase='ready')), flush=True)

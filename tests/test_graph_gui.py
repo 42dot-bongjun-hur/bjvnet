@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from bjvnet.gui.app import MainWindow
 from bjvnet.config import load_environment, save_environment
 from bjvnet.graph import plan_network
-from bjvnet.gui.editor import EnvironmentEditor, NetworkItemEditor
+from bjvnet.gui.editor import EnvironmentEditor, NetworkItemEditor, UdpRelayEditor
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -226,6 +226,38 @@ class GraphGuiTests(unittest.TestCase):
         start.assert_not_called()
         self.assertEqual(self.path.read_bytes(), before)
         self.assertTrue(self.window.dirty)
+
+    def test_udp_relay_dialog_applies_an_active_cell_and_saves_with_the_project(self):
+        self.pair()
+        before = self.path.read_bytes()
+        failures = []
+        def edit():
+            dialog = self.app.activeModalWidget()
+            try:
+                self.assertIsInstance(dialog, UdpRelayEditor)
+                dialog.add_row({'target': 'linux', 'namespace': 'draw-a', 'interface': 'net0',
+                                'destinations': ['198.18.0.1']})
+                item = dialog.tree.currentItem()
+                dialog.tree.editItem(item, 3)
+                from PySide6.QtWidgets import QLineEdit
+                editor = next(value for value in dialog.tree.findChildren(QLineEdit) if value.isVisible())
+                editor.setText('198.18.0.1, 192.0.2.1')
+                dialog.apply()
+                self.assertFalse(dialog.error.text(), dialog.error.text())
+            except Exception as exc:
+                failures.append(exc)
+                if dialog:
+                    dialog.reject()
+        QTimer.singleShot(0, edit)
+        self.window.relay_action.trigger()
+        if failures:
+            raise failures[0]
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.window.snapshot['document']['udp_relays'][0]['destinations'], ['198.18.0.1', '192.0.2.1'])
+        self.assertIn('(1)', self.window.relay_action.text())
+        self.assertTrue(self.window.save())
+        self.assertTrue(self.path.with_name('network-support').joinpath('udp_relay.py').is_file())
 
     def test_observed_badges_are_ephemeral_and_layout_does_not_invalidate_them(self):
         a, b, pa, pb = self.pair()

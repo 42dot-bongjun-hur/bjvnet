@@ -81,6 +81,145 @@ def inside(output, outer):
             assert server.returncode == 0 and 'ECHO_STOPPED' in log_path.read_text(), log_path.read_text()
 
     report = {'isolated': current, 'cases': [], 'passed': False}
+
+    # A standalone project owns its relay processes; no GUI or installed package
+    # is present in the generated support folder.
+    from bjvnet.network_script import save_project
+    from bjvnet.internal.udp_relay import _process
+    relay_folder = output / 'udp-relay'
+    relay_folder.mkdir()
+    relay_path = relay_folder / 'environment.json'
+    relay_document = {
+        'schema_version': 2, 'name': 'UDP broadcast copies',
+        'nodes': {name: {'name': name, 'kind': 'namespace', 'namespace': 'relay-' + name} for name in ('a', 'r', 'b')},
+        'ports': {id: {'node': node, 'name': interface, 'addresses': [address]} for id, node, interface, address in
+                  (('a-port', 'a', 'net0', '198.19.0.2/30'), ('r-in', 'r', 'rx', '198.19.0.1/30'),
+                   ('r-out', 'r', 'out', '198.19.1.1/30'), ('b-port', 'b', 'net0', '198.19.1.2/30'))},
+        'links': {'upper': {'kind': 'veth', 'a': 'a-port', 'b': 'r-in'},
+                  'lower': {'kind': 'veth', 'a': 'r-out', 'b': 'b-port'}}, 'layout': {},
+        'udp_relays': [{'target': 'linux', 'namespace': 'relay-r', 'interface': 'rx',
+                        'destinations': ['198.19.1.1', '198.19.1.2']}]}
+    relay_script, relay_state = relay_folder / 'network.sh', relay_folder / '.network.state'
+    fixture = str(ROOT / 'tests/fixtures/udp_broadcast.py')
+    save_project(relay_path, relay_document)
+    run('bash', str(relay_script), 'start')
+    record_path = relay_state / 'udp-relays/0.json'
+    original_record = record_path.read_text()
+    assert _process(json.loads(original_record)['pid']) is not None
+    try:
+        run('ip', '-n', 'relay-a', 'route', 'add', '198.19.1.0/30', 'via', '198.19.0.1')
+        run('ip', '-n', 'relay-b', 'route', 'add', '198.19.0.0/30', 'via', '198.19.1.1')
+        run('ip', 'netns', 'exec', 'relay-r', 'sysctl', '-qw', 'net.ipv4.ip_forward=1')
+        receivers = []
+        try:
+            for name, address, reply in (('r', '198.19.1.1', False), ('b', '198.19.1.2', True)):
+                received = relay_folder / (name + '.json')
+                receiver = subprocess.Popen(['ip', 'netns', 'exec', 'relay-' + name, sys.executable, fixture,
+                                             'receive', '--address', address, '--output', str(received), *(['--reply'] if reply else [])])
+                receivers.append(receiver)
+                deadline = time.monotonic() + 5
+                while not received.with_suffix('.ready').exists():
+                    assert receiver.poll() is None and time.monotonic() < deadline
+                    time.sleep(.02)
+            run('ip', 'netns', 'exec', 'relay-a', sys.executable, fixture, 'send', '--address', '198.19.0.2', '--interface', 'net0', '--reply')
+            for name, address, interface, destination in (('a', '198.19.0.2', 'net0', '198.19.0.1'),
+                                                         ('r', '198.19.0.1', 'rx', '255.255.255.255'),
+                                                         ('b', '198.19.1.2', 'net0', '255.255.255.255')):
+                run('ip', 'netns', 'exec', 'relay-' + name, sys.executable, fixture, 'noise', '--address', address,
+                    '--interface', interface, '--destination', destination)
+            for receiver in receivers:
+                assert receiver.wait(timeout=10) == 0
+            expected = [(41007, ''), (41019, b'\x00\xffbinary'.hex()), (49199, bytes(range(256)).hex()), (41007, b'again'.hex())]
+            for name in ('r', 'b'):
+                records = json.loads((relay_folder / (name + '.json')).read_text())
+                assert [(row['destination_port'], row['hex']) for row in records] == expected, records
+                assert all(row['source'] == ['198.19.0.2', 43210] for row in records), records
+        finally:
+            for receiver in receivers:
+                if receiver.poll() is None:
+                    receiver.terminate()
+                receiver.wait(timeout=5)
+        # An unrelated PID substituted into a record must survive stop.
+        unrelated = subprocess.Popen(['sleep', '20'])
+        try:
+            forged = json.loads(original_record)
+            forged.update(pid=unrelated.pid, start_ticks=_process(unrelated.pid)[0])
+            record_path.write_text(json.dumps(forged))
+            rejected = run('bash', str(relay_script), 'stop', check=False)
+            assert rejected.returncode != 0 and unrelated.poll() is None
+            assert Path('/run/netns/relay-a').exists()
+        finally:
+            record_path.write_text(original_record)
+            unrelated.kill()
+            unrelated.wait(timeout=5)
+        # Saving away the feature removes current helpers; frozen copies still stop it.
+        changed = json.loads(json.dumps(relay_document))
+        changed.pop('udp_relays')
+        save_project(relay_path, changed, overwrite=True)
+        assert not (relay_folder / 'network-support/udp_relay.py').exists()
+        relay_path.write_text('{invalid edited input')
+    finally:
+        run('bash', str(relay_script), 'stop')
+    assert _process(json.loads(original_record)['pid']) is None
+    assert not list((relay_state / 'udp-relays').glob('*.json'))
+    clean()
+    report['cases'].append({'case': 'UDP broadcast: all ports, binary/empty payload, two destinations, preserved sender, ordinary replies, ingress/direction filtering, PID guard and frozen cleanup'})
+
+    # A second relay fails after the first is ready: roll back children and graph.
+    broken = json.loads(json.dumps(relay_document))
+    broken['udp_relays'].append({'target': 'linux', 'namespace': 'relay-r', 'interface': 'missing0', 'destinations': ['198.19.1.2']})
+    save_project(relay_path, broken, overwrite=True)
+    failed = run('bash', str(relay_script), 'start', check=False)
+    assert failed.returncode != 0 and 'NETWORK_READY' not in failed.stdout
+    assert not (relay_state / 'active').exists()
+    assert not list((relay_state / 'udp-relays').glob('*.json'))
+    clean()
+    report['cases'].append({'case': 'failed relay startup rolls back previously ready relays and network'})
+
+    save_project(relay_path, relay_document, overwrite=True)
+    run('bash', str(relay_script), 'start')
+    attached = subprocess.Popen(['ip', 'netns', 'exec', 'relay-r', 'sleep', '20'])
+    try:
+        deadline = time.monotonic() + 5
+        while str(attached.pid) not in run('ip', 'netns', 'pids', 'relay-r').stdout.split():
+            assert time.monotonic() < deadline
+            time.sleep(.02)
+        blocked = run('bash', str(relay_script), 'stop', check=False)
+        assert blocked.returncode != 0 and attached.poll() is None
+        assert Path('/run/netns/relay-r').exists() and (relay_state / 'active').exists()
+        assert not list((relay_state / 'udp-relays').glob('*.json'))
+    finally:
+        attached.kill()
+        attached.wait(timeout=5)
+        run('bash', str(relay_script), 'stop')
+    clean()
+    report['cases'].append({'case': 'stop owns only relay children; an attached application blocks network cleanup and survives until retry'})
+
+    # The graph CLI consumes the same relay implementation and its frozen JSON.
+    cli_state = relay_folder / 'cli-state'
+    options = ['--environment', str(relay_path), '--state-dir', str(cli_state)]
+    with (relay_folder / 'cli.log').open('w') as log:
+        controller = subprocess.Popen([sys.executable, '-m', 'bjvnet', 'start', *options, '--events'], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 10
+            while '"phase": "ready"' not in (relay_folder / 'cli.log').read_text():
+                assert controller.poll() is None and time.monotonic() < deadline, (relay_folder / 'cli.log').read_text()
+                time.sleep(.02)
+            child = json.loads((cli_state / 'udp-relays/0.json').read_text())['pid']
+            assert _process(child) is not None
+            controller.kill()
+            controller.wait(timeout=5)
+            relay_path.write_text('{invalid edited input')
+            run(sys.executable, '-m', 'bjvnet', 'stop', *options)
+            assert _process(child) is None
+        finally:
+            if controller.poll() is None:
+                controller.kill()
+                controller.wait(timeout=5)
+                run(sys.executable, '-m', 'bjvnet', 'stop', *options)
+    clean()
+    report['cases'].append({'case': 'graph CLI relay cleanup recovers after controller crash and source corruption'})
+
     definition = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
     windows = IPv4Address(definition['host']['windows_ip'])
     ingress = next(address for address in IPv4Network(f'{windows}/24', strict=False).hosts() if address != windows)
@@ -94,6 +233,12 @@ def inside(output, outer):
         folder.mkdir()
         source = folder / 'environment.json'
         document = load_environment(ROOT / 'examples' / kind / 'environment.json')
+        if document['schema_version'] == 1:
+            document['udp_relays'] = [
+                {'target': value, 'namespace': '', 'interface': interface,
+                 'destinations': [document['network']['addresses']['snat']['ip'], document['host']['windows_ip']]}
+                for value, interface in (('linux', document['network']['linux']['router']),
+                                          ('qnx', document['network']['qnx']['up']['tap']))]
         # No server, Peer, VM images or build tree is supplied to the export.
         save_environment(document, source)
         script = folder / 'network export.sh'
@@ -308,7 +453,13 @@ def inside(output, outer):
         folder = output / ('controller-' + target)
         folder.mkdir()
         config = folder / 'environment.json'
-        save_environment(load_environment(ROOT / 'examples/linux-qnx-routed/environment.json'), config)
+        document = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
+        document['udp_relays'] = [
+            {'target': value, 'namespace': '', 'interface': interface,
+             'destinations': [document['network']['addresses']['snat']['ip']]}
+            for value, interface in (('linux', document['network']['linux']['router']),
+                                      ('qnx', document['network']['qnx']['up']['tap']))]
+        save_environment(document, config)
         state = folder / 'state'
         command = [sys.executable, '-m', 'bjvnet']
         options = ['--environment', str(config), '--state-dir', str(state), '--target', target]

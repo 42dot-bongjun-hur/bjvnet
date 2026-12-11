@@ -10,7 +10,7 @@ JSON만 있는 폴더나 새 폴더에 저장하면 스크립트·가이드·보
 
 ## v2: 자유 Linux 그래프
 
-최상위 키는 `schema_version`, `name`, `nodes`, `ports`, `links`, `layout`이다.
+필수 최상위 키는 `schema_version`, `name`, `nodes`, `ports`, `links`, `layout`이며 `udp_relays`는 선택 사항이다.
 
 ```json
 {
@@ -33,7 +33,7 @@ JSON만 있는 폴더나 새 폴더에 저장하면 스크립트·가이드·보
 
 ## v1: Linux/QNX 상·하위 구성
 
-최상위 키는 `schema_version`, `name`, `host`, `nodes`, `network`, `execution`, `layout`이다. [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/environment.json)를 기준으로 한다.
+필수 최상위 키는 `schema_version`, `name`, `host`, `nodes`, `network`, `execution`, `layout`이며 `udp_relays`는 선택 사항이다. [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/environment.json)를 기준으로 한다.
 
 | 위치 | 의미 |
 |---|---|
@@ -50,6 +50,39 @@ Linux는 기본 호스트 공간과 같은 커널의 namespace를 veth로 연결
 QNX 기동 명령은 참고 출력이다. 이미지와 게스트 초기화는 프로젝트에서 준비한다. vmxnet3 매핑에는 vmx0/vmx1에서 선언한 NIC 이름·IP·호스트 반환 경로를 설정하는 게스트 스크립트를 생성한다. 이 스크립트는 NIC 드라이버를 시작하거나 이미지를 만들지 않는다. 다른 NIC 모델은 호스트 TAP/QEMU 설정을 보존하지만 게스트 초기화 코드는 직접 준비한다.
 
 응용 프로그램의 바이너리·빌드 설정·프로토콜·시험 판정은 이 계약에 포함하지 않는다.
+
+## UDP 방송 중계: 선택 설정
+
+v1·v2 모두 최상위에 선택적 `udp_relays` 목록을 추가할 수 있다. 기본값은 중계 없음이다. GUI의 **UDP 방송 중계…**에서 추가·삭제하고 행의 값을 더블클릭해 수정한다. 적용 후 저장하고 망을 다시 시작한다. 기본 예제는 중계를 켜지 않는다.
+
+다음은 Linux/QNX 라우팅 예제에 추가하는 설정이다. 목적지 주소는 실제 프로젝트에 맞춘다. `target`이 현재 시작 대상인 행만 실행한다. 자유 Linux 그래프(v2)는 `linux`만 허용한다.
+
+```json
+"udp_relays": [
+  {
+    "target": "linux",
+    "namespace": "",
+    "interface": "veth-uplink",
+    "destinations": ["198.18.0.1", "192.0.2.1"]
+  },
+  {
+    "target": "qnx",
+    "namespace": "",
+    "interface": "tap-uplink",
+    "destinations": ["198.18.0.1", "192.0.2.1"]
+  }
+]
+```
+
+`namespace`가 비면 기본 호스트 공간이며, 다른 namespace도 이름으로 지정할 수 있다. 같은 대상·namespace·인터페이스는 한 행에서 여러 목적지를 지정한다. 중계는 해당 Linux 공간의 Ethernet 인터페이스에서 들어온 IPv4 UDP 방송만 복제한다. 수신 인터페이스의 주소 대역에 해당하는 directed broadcast와 `255.255.255.255`를 인식하고, 송신 방향의 프레임·일반 유니캐스트·다른 인터페이스의 패킷은 복제하지 않는다. **UDP 포트나 응용 프로토콜 필터는 없다.**
+
+각 복제 패킷은 원래 송신 IPv4·송수신 UDP 포트·payload를 사용하며 목적지 IP를 지정한 유니캐스트로 바꾼다. TTL은 1 줄이며 만료 패킷은 버린다. 이후 기존 라우팅·방화벽·NAT가 적용되므로 NAT에 의해 최종 송신 주소가 바뀔 수 있다. 응답을 재중계하거나 반환 경로·새 라우트·NAT를 자동 생성하지 않는다. 필요한 반환 경로와 전달 정책은 사용하는 망에서 준비한다.
+
+지원 범위는 송신 IPv4가 지정된 Ethernet의 완전한 비분할 IPv4 UDP datagram이다. 송신 주소가 `0.0.0.0`인 패킷, IPv6·멀티캐스트·조각 재조립·태그가 붙은 Ethernet 프레임의 직접 해석은 지원하지 않는다. IP 헤더를 새로 만들고 IPv4 UDP checksum은 0으로 보내므로 wire 원문 재생 도구가 아니다. QNX에서도 중계 프로세스는 Linux 호스트의 TAP 쪽에서만 실행한다.
+
+설정이 있으면 `network-support/udp_relay.py`와 `udp-relays.json`을 생성한다. 후자는 자동 생성 데이터로 직접 편집하지 않는다. 다른 보조 파일과 함께 해시 확인·동시 저장·실패 복구·실행 당시 사본 보관 대상이며, 설정을 제거하고 저장하면 현재 보조 폴더에서 두 파일을 정리한다. 기존 망은 시작 당시 사본으로 종료한다.
+
+`start`는 인터페이스 UP·종류·목적지 경로와 raw socket 준비를 확인하고 중계를 시작한다. `UDP_RELAY_READY`는 그 기동 시점의 소켓 준비이며 실제 전달 성공이나 계속 실행 중이라는 증거가 아니다. 중계 초기화 실패는 망 기동 실패로 처리한다. `stop`은 pidfd·시작 시각·고유 실행 토큰·부팅/PID/network/mount namespace 기록을 대조해 소유 중계만 정상 종료한다. 사용자가 별도로 실행한 프로그램이 namespace에 남아 있으면 망 삭제는 계속 거절한다. 실행 기록과 중계 오류 로그는 상태 폴더의 `udp-relays/`에 둔다. pidfd를 지원하는 Linux 커널이 필요하다.
 
 ## 배치와 실행 기록
 

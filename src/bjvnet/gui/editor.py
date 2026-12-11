@@ -3,10 +3,19 @@ from copy import deepcopy
 import json
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QAbstractItemDelegate, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemDelegate, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from bjvnet.config import validate_environment
+
+
+def _commit_edits(tree):
+    delegate = tree.itemDelegate()
+    for editor in tree.findChildren(QLineEdit):
+        if editor.isVisible():
+            delegate.commitData.emit(editor)
+            delegate.closeEditor.emit(editor, QAbstractItemDelegate.EndEditHint.NoHint)
 
 
 class NetworkItemEditor(QDialog):
@@ -72,6 +81,10 @@ class NetworkItemEditor(QDialog):
 
 
 class _ValueEditor(QStyledItemDelegate):
+    def __init__(self, parent=None, columns=(1,)):
+        super().__init__(parent)
+        self.columns = columns
+
     def sizeHint(self, option, index):
         size = super().sizeHint(option, index)
         # A table row must fit the editor, including its border and padding.
@@ -79,7 +92,7 @@ class _ValueEditor(QStyledItemDelegate):
         return size
 
     def createEditor(self, parent, option, index):
-        if index.column() == 1:
+        if index.column() in self.columns:
             editor = QLineEdit(parent)
             # The main window's standalone inputs use 6px padding. Inheriting
             # that inside a table cell clips almost the entire line of text.
@@ -141,11 +154,7 @@ class EnvironmentEditor(QDialog):
 
     def apply(self):
         # Commit any active cell editor before reading the field values.
-        delegate = self.tree.itemDelegate()
-        for editor in self.tree.findChildren(QLineEdit):
-            if editor.isVisible():
-                delegate.commitData.emit(editor)
-                delegate.closeEditor.emit(editor, QAbstractItemDelegate.EndEditHint.NoHint)
+        _commit_edits(self.tree)
         document = deepcopy(self.document)
         try:
             for pointer, (item, kind) in self.fields.items():
@@ -164,6 +173,81 @@ class EnvironmentEditor(QDialog):
                 for key in pointer[:-1]:
                     node = node[key]
                 node[pointer[-1]] = value
+            validate_environment(document)
+        except ValueError as exc:
+            self.error.setText(str(exc))
+            return
+        self.document = document
+        self.accept()
+
+
+class UdpRelayEditor(QDialog):
+    """Edit optional network-owned broadcast copies in the environment document."""
+    def __init__(self, document, target, parent=None):
+        super().__init__(parent)
+        self.document, self.target = deepcopy(document), target
+        self.setWindowTitle('UDP 방송 중계 · environment.json')
+        self.resize(900, 400)
+        layout = QVBoxLayout(self)
+        hint = QLabel('값을 더블클릭해 수신 namespace·인터페이스와 복제할 IPv4 목적지를 지정합니다. 빈 namespace는 호스트입니다.\n'
+                      '복제 패킷은 원래 송신 IP·송수신 포트·내용을 사용합니다. 모든 UDP 포트를 전달하며 기존 라우팅/NAT 정책을 따릅니다.\n'
+                      'start/stop이 중계 프로세스도 관리합니다. 적용 후 프로젝트를 저장하고 망을 다시 시작하세요.')
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(['대상 (linux/qnx)', 'namespace', '수신 인터페이스', 'IPv4 목적지 (쉼표 구분)'])
+        self.tree.setItemDelegate(_ValueEditor(self.tree, columns=range(4)))
+        self.tree.setColumnWidth(0, 125)
+        self.tree.setColumnWidth(1, 170)
+        self.tree.setColumnWidth(2, 170)
+        for relay in document.get('udp_relays', []):
+            self.add_row(relay)
+        layout.addWidget(self.tree)
+        controls = QHBoxLayout()
+        add = QPushButton('중계 추가')
+        add.clicked.connect(lambda: self.add_row())
+        remove = QPushButton('선택 중계 삭제')
+        remove.clicked.connect(lambda: self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(self.tree.currentItem()))
+                               if self.tree.currentItem() else None)
+        controls.addWidget(add)
+        controls.addWidget(remove)
+        controls.addStretch()
+        layout.addLayout(controls)
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet('color:#a02e24')
+        layout.addWidget(self.error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Apply).setText('적용')
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText('취소')
+        buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.apply)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def add_row(self, relay=None):
+        if relay is None:
+            relay = {'target': self.target, 'namespace': '', 'interface': '', 'destinations': []}
+            if self.document['schema_version'] == 1:
+                network = self.document['network']
+                relay['interface'] = network['linux']['router'] if self.target == 'linux' else network['qnx']['up']['tap']
+                relay['destinations'] = [network['addresses']['snat']['ip'], self.document['host']['windows_ip']]
+        item = QTreeWidgetItem(self.tree, [relay['target'], relay['namespace'], relay['interface'], ', '.join(relay['destinations'])])
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        self.tree.setCurrentItem(item)
+
+    def apply(self):
+        _commit_edits(self.tree)
+        document = deepcopy(self.document)
+        relays = []
+        for index in range(self.tree.topLevelItemCount()):
+            item = self.tree.topLevelItem(index)
+            relays.append({'target': item.text(0).strip(), 'namespace': item.text(1).strip(),
+                           'interface': item.text(2).strip(), 'destinations': item.text(3).replace(',', ' ').split()})
+        if relays:
+            document['udp_relays'] = relays
+        else:
+            document.pop('udp_relays', None)
+        try:
             validate_environment(document)
         except ValueError as exc:
             self.error.setText(str(exc))

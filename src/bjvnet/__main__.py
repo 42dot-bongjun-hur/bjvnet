@@ -87,6 +87,8 @@ def main():
                 plan = {'environment': str(path), 'target': args.target, 'network_only': True,
                         'interfaces': document['network'][args.target], 'addresses': document['network']['addresses'],
                         'qemu_command': qemu_command(document, path.parent, state) if args.target == 'qnx' else None}
+                if document.get('udp_relays'):
+                    plan['udp_relays'] = document['udp_relays']
             print(json.dumps(plan, ensure_ascii=False, indent=2))
         elif args.action == 'shell':
             if document['schema_version'] != 1:

@@ -28,9 +28,14 @@ def _integer(value, low, high, pointer):
 
 
 def validate_environment(document):
+    if isinstance(document, dict):
+        _validate_udp_relays(document)
+    # Optional relays do not change either existing schema's required fields.
+    base = {key: value for key, value in document.items() if key != 'udp_relays'} if isinstance(document, dict) else document
     if isinstance(document, dict) and type(document.get('schema_version')) is int and document['schema_version'] == 2:
-        return _validate_graph(document)
-    _keys(document, 'schema_version name host nodes network execution layout', '/')
+        _validate_graph(base)
+        return document
+    _keys(base, 'schema_version name host nodes network execution layout', '/')
     if type(document['schema_version']) is not int or document['schema_version'] != 1:
         raise ValueError('/schema_version: 지원하는 버전은 1입니다')
     _text(document['name'], '/name')
@@ -99,6 +104,37 @@ def validate_environment(document):
     links = {target: {('windows', 'host'), ('wsl-client', 'router'), ('host', 'router'), ('router', 'up'),
                       ('peer-port', 'down') if target == 'qnx' else ('down', 'peer-port')} for target in ('linux', 'qnx')}
     return _validate_layout(document, boxes, links)
+
+
+def _validate_udp_relays(document):
+    relays = document.get('udp_relays', [])
+    if not isinstance(relays, list) or len(relays) > 32:
+        raise ValueError('/udp_relays: 최대 32개의 중계 설정 목록이 필요합니다')
+    captures = set()
+    for index, relay in enumerate(relays):
+        pointer = '/udp_relays/' + str(index)
+        _keys(relay, 'target namespace interface destinations', pointer)
+        if relay['target'] not in ('linux', 'qnx') or (document.get('schema_version') == 2 and relay['target'] != 'linux'):
+            raise ValueError(pointer + '/target: 이 정의가 지원하는 linux/qnx 대상이 필요합니다')
+        if relay['namespace'] != '':
+            _text(relay['namespace'], pointer + '/namespace', r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}')
+        _text(relay['interface'], pointer + '/interface', r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}')
+        if relay['interface'] == 'lo':
+            raise ValueError(pointer + '/interface: Ethernet 인터페이스가 필요합니다')
+        key = (relay['target'], relay['namespace'], relay['interface'])
+        if key in captures:
+            raise ValueError(pointer + ': 같은 대상·namespace·인터페이스의 중계는 하나로 합치세요')
+        captures.add(key)
+        destinations = relay['destinations']
+        if not isinstance(destinations, list) or not 1 <= len(destinations) <= 32:
+            raise ValueError(pointer + '/destinations: 1~32개의 IPv4 목적지가 필요합니다')
+        seen = set()
+        for value in destinations:
+            _text(value, pointer + '/destinations')
+            address = IPv4Address(value)
+            if address.is_multicast or address.is_unspecified or int(address) == 0xffffffff or value in seen:
+                raise ValueError(pointer + '/destinations: 중복 없는 유니캐스트 IPv4가 필요합니다')
+            seen.add(value)
 
 
 def _validate_graph(document):

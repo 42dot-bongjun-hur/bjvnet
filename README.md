@@ -73,6 +73,14 @@ JSON을 편집·저장하면 스크립트와 보조 파일도 갱신됩니다. J
 .venv/bin/bjvnet-gui --environment /path/to/project/environment.json
 ```
 
+## UDP 방송 중계
+
+GUI의 **UDP 방송 중계… → 중계 추가**에서 대상(`linux`/`qnx`), 수신 namespace·인터페이스, 복제할 IPv4 목적지 목록을 지정하고 저장합니다. 빈 namespace는 호스트입니다. 설정은 같은 `environment.json`의 선택적 `udp_relays`에 기록됩니다. 설정하지 않으면 중계를 실행하지 않습니다.
+
+`network.sh start`가 해당 대상의 중계를 함께 시작하고, `stop`이 자신이 만든 중계 프로세스를 먼저 종료합니다. 프로세스 준비에 실패하면 망도 정리합니다. 모든 UDP 포트의 IPv4 방송을 지정한 유니캐스트 주소들로 복제하며, 복제 시 원래 송신 IP·송수신 포트·내용을 사용합니다. 이후 기존 라우팅/NAT 정책이 적용됩니다. 수신 측의 응답 경로는 프로젝트 망에 준비되어 있어야 합니다.
+
+IPv6·멀티캐스트·분할 IPv4 패킷의 재조립은 지원하지 않습니다. Linux pidfd를 지원하는 커널이 필요합니다. [설정 예와 전달 범위](docs/environment-format.md#udp-방송-중계-선택-설정)를 참고하세요.
+
 ## 예제와 검증 범위
 
 | 예제 | 구성 | 통신 확인 |

@@ -213,6 +213,11 @@ def _render_network(document, source, target, destination, *, project):
                               + _routed_network(document, source, 'linux')['verify'] + '\nelse\n'
                               + _routed_network(document, source, 'qnx')['verify'] + '\nfi')
     support = {'check.py': (PACKAGE / 'internal/check.py').read_text()}
+    if document.get('udp_relays'):
+        support['udp_relay.py'] = (PACKAGE / 'internal/udp_relay.py').read_text()
+        support['udp-relays.json'] = json.dumps(document['udp_relays'], ensure_ascii=False, indent=2) + '\n'
+        sections['verify'] += '\npython3 "$support_dir/udp_relay.py" start "$lab/udp-relays" "$target"'
+        sections['release'] = 'python3 "$lab/support/udp_relay.py" stop "$lab/udp-relays"\n' + sections['release']
     qemu = ''
     if document['schema_version'] == 1:
         support['qnx_vm.py'] = (PACKAGE / 'internal/qnx_vm.py').read_text()
@@ -245,7 +250,7 @@ def _publish(parent, files, support_name):
     """Publish a generated bundle, restoring every changed file on failure."""
     support = parent / support_name
     marker = support / '.bjvnet-generated'
-    known = {'check.py', 'qnx_vm.py', 'guest-network.sh'}
+    known = {'check.py', 'qnx_vm.py', 'guest-network.sh', 'udp_relay.py', 'udp-relays.json'}
     previous = set()
     if support.is_symlink() or (support.exists() and not support.is_dir()):
         raise FileExistsError('기존 보조 경로를 변경하지 않습니다: ' + str(support))

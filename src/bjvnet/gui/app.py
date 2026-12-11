@@ -22,7 +22,7 @@ from bjvnet.model import build_snapshot
 from bjvnet.network_script import _PROJECT_MARKER, export_network_script, save_project
 from .diagram import (BLUE, SIDES, BendHandle, ConnectionItem, NamespaceBox, TopologyItem,
                       TopologyView, adapt_manual_route, connection_point, move_route_segment, route_connection)
-from .editor import EnvironmentEditor, NetworkItemEditor
+from .editor import EnvironmentEditor, NetworkItemEditor, UdpRelayEditor
 from .terminal import StatusQuery, open_terminal
 from .shell import ShellTerminal
 
@@ -100,6 +100,7 @@ class MainWindow(QMainWindow):
         self.disconnect_action = graph_toolbar.addAction('연결 삭제', self.delete_network_link)
         self.delete_action = graph_toolbar.addAction('항목 삭제', self.delete_network_item)
         self.plan_action = graph_toolbar.addAction('실행 계획', self.show_network_plan)
+        self.relay_action = graph_toolbar.addAction('UDP 방송 중계…', lambda: self.edit_environment(relays=True))
         self.graph_actions = (self.node_action, self.port_action, self.connect_action,
                               self.disconnect_action, self.delete_action, self.plan_action)
         self.graph_hint = QLabel('  자유 네트워크: 노드 → 포트 → 포트 연결 → 저장 → 실행')
@@ -392,10 +393,11 @@ class MainWindow(QMainWindow):
             event.ignore()
 
 
-    def edit_environment(self, checked=False, *, pointers=None):
+    def edit_environment(self, checked=False, *, pointers=None, relays=False):
         if self.snapshot is None:
             return
-        dialog = EnvironmentEditor(self.snapshot['document'], self, pointers=pointers)
+        dialog = (UdpRelayEditor(self.snapshot['document'], self.target, self) if relays
+                  else EnvironmentEditor(self.snapshot['document'], self, pointers=pointers))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             if dialog.document['schema_version'] == 2:
                 self.apply_network(dialog.document)
@@ -716,6 +718,9 @@ class MainWindow(QMainWindow):
 
     def runtime_changed(self):
         configured = self.snapshot is not None
+        self.relay_action.setEnabled(configured)
+        count = sum(relay['target'] == self.target for relay in self.snapshot['document'].get('udp_relays', [])) if configured else 0
+        self.relay_action.setText(f'UDP 방송 중계 ({count})…' if count else 'UDP 방송 중계…')
         self.script_button.setEnabled(configured)
         self.project_button.setEnabled(configured)
         self.run_button.setEnabled(configured and self.shell.can_execute)
