@@ -42,11 +42,11 @@ Python은 3.10 이상이어야 합니다. `build-essential`은 예제 echo 프�
 
 ## 2. bjVNet 설치하고 열기
 
-아래에서는 저장소를 `~/src/bjvnet`에 받습니다. 이미 다른 위치에 받았다면 이후 `cd ~/src/bjvnet`을 실제 저장소 위치로 바꾸세요.
+아래에서는 저장소를 `~/bootcamp/bjvnet`에 받습니다. 이미 다른 위치에 받았다면 이후 `cd ~/bootcamp/bjvnet`을 실제 저장소 위치로 바꾸세요.
 
 ```sh
-mkdir -p ~/src
-cd ~/src
+mkdir -p ~/bootcamp
+cd ~/bootcamp
 git clone https://github.com/42dot-bongjun-hur/bjvnet.git
 cd bjvnet
 python3 -m venv .venv
@@ -71,7 +71,7 @@ bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PyS
 
 1. GUI에서 **Linux veth 예제 열기**를 누릅니다.
 2. **프로젝트 예제 만들기…**를 누릅니다.
-3. 앞에서 만든 `~/src/bjvnet/build/first-network` 폴더를 선택합니다.
+3. 앞에서 만든 `~/bootcamp/bjvnet/build/first-network` 폴더를 선택합니다.
 4. 상단 **환경 정의 파일**이 해당 폴더의 `environment.json`으로 바뀌었는지 확인합니다.
 
 폴더에 다음 세 파일이 생깁니다.
@@ -108,7 +108,7 @@ build/first-network/
 GUI는 그대로 두고 **같은 Linux/WSL 배포판의 터미널 두 개**를 더 엽니다. 아래에서는 이를 터미널 A와 B라고 부릅니다. 두 터미널에서 모두 저장소 루트로 이동합니다.
 
 ```sh
-cd ~/src/bjvnet
+cd ~/bootcamp/bjvnet
 ```
 
 터미널 A에서 echo를 빌드하고 망을 시작합니다.
@@ -266,7 +266,7 @@ sudo ip netns exec bjvnet-net-a ./build/echo/echo check 198.18.0.6 7000 'hello a
 
 4. **포트 연결**을 누르고 A의 `net0`, B의 `net0` 카드를 차례로 클릭합니다.
 5. 두 포트 사이에 선이 생기면 **실행 계획**에서 `ip` 명령과 namespace 이름을 확인하고 창을 닫습니다.
-6. **다른 이름으로 저장…**을 누르고 `~/src/bjvnet/build`로 이동합니다. 그 안에 `drawn-network` 폴더를 만든 뒤 파일 이름을 `environment.json`으로 저장합니다.
+6. **다른 이름으로 저장…**을 누르고 `~/bootcamp/bjvnet/build`로 이동합니다. 그 안에 `drawn-network` 폴더를 만든 뒤 파일 이름을 `environment.json`으로 저장합니다.
 
 포트 추가 창의 **IPv4/prefix** 칸에는 `198.18.0.1/30`처럼 주소만 입력합니다. 기존 주소를 편집하는 8단계에서는 JSON 목록을 입력합니다.
 

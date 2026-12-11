@@ -15,7 +15,7 @@ CMD → WSL → GUI 편집·저장 → network.sh start
 | 터미널 B | 두 번째 CMD에서 같은 WSL 배포판 진입. echo 서버 실행·종료 |
 | bjVNet GUI | 구성 편집·저장, 현재 자원 조회 |
 
-이 문서는 저장소 위치를 `~/src/bjvnet`으로 가정합니다. 이미 다른 위치에 설치했다면 이후의 `cd ~/src/bjvnet`을 실제 위치로 바꾸세요. 코드 블록 위의 **Windows CMD**, **WSL 터미널 A/B**를 확인하고 입력합니다.
+이 문서는 저장소 위치를 `~/bootcamp/bjvnet`으로 가정합니다. 이미 다른 위치에 설치했다면 이후의 `cd ~/bootcamp/bjvnet`을 실제 위치로 바꾸세요. 코드 블록 위의 **Windows CMD**, **WSL 터미널 A/B**를 확인하고 입력합니다.
 
 ## 0. 진행 전 준비
 
@@ -51,8 +51,8 @@ wsl
 sudo apt update
 sudo apt install -y git python3 python3-venv iproute2 iptables util-linux build-essential \
   libegl1 libopengl0 libxkbcommon0 libxcb-cursor0
-mkdir -p ~/src
-cd ~/src
+mkdir -p ~/bootcamp
+cd ~/bootcamp
 git clone https://github.com/42dot-bongjun-hur/bjvnet.git
 cd bjvnet
 python3 -m venv .venv
@@ -61,7 +61,7 @@ python3 -m venv .venv
 모든 참가자가 **WSL 터미널 A**에서 실행합니다.
 
 ```bash
-cd ~/src/bjvnet
+cd ~/bootcamp/bjvnet
 .venv/bin/python -m pip install -e '.[gui]'
 mkdir -p build/first-network build/echo
 pwd
@@ -148,7 +148,7 @@ wsl
 **WSL 터미널 B:**
 
 ```bash
-cd ~/src/bjvnet
+cd ~/bootcamp/bjvnet
 sudo ip netns exec bjvnet-net-b ./build/echo/echo server 198.18.0.2 7000
 ```
 
