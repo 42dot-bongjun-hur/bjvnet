@@ -1,0 +1,85 @@
+# Linux / QNX 상·하위 라우팅·NAT 네트워크
+
+이 예제는 응용 프로토콜 없이 호스트 ↔ 대상 노드 ↔ 하위 Peer의 네트워크를 표현합니다. 설정은 [environment.json](environment.json) 하나이며 GUI 저장 시 network.sh도 갱신됩니다. 기본 사용법은 [ENVIRONMENT.md](ENVIRONMENT.md)를 따릅니다.
+
+| 보기 | 상위 링크 | 하위 링크 |
+|---|---|---|
+| Linux | 호스트 veth-uplink ↔ bjvnet-linux의 veth-up-dut | bjvnet-linux의 veth-down-dut ↔ bjvnet-peer의 veth-downlink |
+| QNX | 호스트 TAP tap-uplink → QEMU net0 → 게스트 vmx-uplink | bjvnet-peer의 TAP tap-downlink → QEMU net1 → 게스트 vmx-downlink |
+
+주소는 상위 노드 `198.18.1.1/32`, 하위 노드 `198.18.2.1/24`, Peer `198.18.2.2/24`입니다. 호스트 송신·프로브는 `198.18.0.1/32`, `198.18.0.2/32`이며 TCP/UDP 예제 포트는 7000입니다. 외부 클라이언트 `192.0.2.1`과 host.interface는 사용하는 실제 호스트 환경에 맞춰 GUI에서 변경합니다.
+
+```sh
+./examples/linux-qnx-routed/network.sh start linux
+./examples/linux-qnx-routed/network.sh stop
+
+./examples/linux-qnx-routed/network.sh start qnx
+./examples/linux-qnx-routed/network.sh stop
+```
+
+생성 스크립트는 echo 서버와 VM을 자동 실행하지 않습니다. 이 폴더의 [echo.c](echo.c)로 두 OS의 TCP/UDP를 확인합니다. QNX 이미지는 images/qnx-ifs.bin, images/qnx-disk.qcow2 위치를 기본으로 참고하며 프로젝트에 맞게 JSON에서 바꿉니다. 이미지·SDK는 포함하지 않습니다.
+
+Linux 상·하위 echo와 QNX 호스트 TAP 준비·반환은 자동 검증 대상입니다. QNX 게스트의 실제 NIC·echo 통신은 별도 검증 대상입니다.
+
+## Linux echo
+
+아래 명령은 저장소 루트에서 실행합니다. 먼저 `host.interface`와 외부 클라이언트 주소를 실제 환경에 맞게 편집·저장합니다.
+
+```sh
+mkdir -p build/echo
+cc -std=c99 -Wall -Wextra -O2 examples/linux-qnx-routed/echo.c -o build/echo/echo
+./examples/linux-qnx-routed/network.sh start linux
+sudo ip netns exec bjvnet-linux ./build/echo/echo server 0.0.0.0 7000
+```
+
+서버의 `ECHO_READY tcp+udp`를 확인한 뒤 다른 터미널도 저장소 루트로 이동해 상위·하위 링크를 각각 확인합니다.
+
+```sh
+./build/echo/echo check 198.18.1.1 7000 'upper link'
+sudo ip netns exec bjvnet-peer ./build/echo/echo check 198.18.2.1 7000 'lower link'
+```
+
+서버가 받은 데이터를 그대로 돌려주고, 클라이언트가 TCP·UDP 각각 원문과 비교합니다. 두 명령에서 `ECHO_OK tcp+udp payload matched`와 종료 코드 0을 확인합니다. 실패·시간 초과·원문 불일치는 0이 아닌 종료 코드입니다.
+
+서버 터미널에서 **Ctrl+C**를 눌러 `ECHO_STOPPED`를 확인한 뒤 망을 종료합니다.
+
+```sh
+./examples/linux-qnx-routed/network.sh stop
+```
+
+## QNX 게스트 echo
+
+QNX용 echo는 같은 폴더의 소스를 QNX SDP의 대상 아키텍처에 맞는 qcc 환경에서 빌드합니다. 아래 명령은 저장소 루트 기준입니다.
+
+```sh
+mkdir -p build/echo
+qcc -std=c99 -Wall -Wextra examples/linux-qnx-routed/echo.c -o build/echo/echo-qnx -lsocket
+```
+
+소켓 라이브러리 링크 옵션은 [QNX Linking your modules](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.prog/topic/devel_LINKINGYOUR.html)를 참고하세요. 바이너리는 사용하는 게스트 OS·아키텍처에 맞춰 준비합니다.
+
+호스트에서 TAP을 준비합니다. 호스트용 `build/echo/echo`는 앞의 Linux 빌드 명령으로 준비합니다.
+
+```sh
+./examples/linux-qnx-routed/network.sh start qnx
+```
+
+출력된 QEMU 참고 명령으로 준비한 VM을 별도로 부팅합니다. vmxnet3 드라이버와 vmx0/vmx1이 준비된 게스트에 아래 설정 파일과 `echo-qnx` 바이너리를 전달합니다.
+
+```sh
+.venv/bin/bjvnet command guest-network \
+  --environment examples/linux-qnx-routed/environment.json > build/echo/guest-network.sh
+```
+
+게스트에서 최초 네트워크 설정을 적용하고 서버를 실행합니다.
+
+```sh
+sh guest-network.sh
+./echo-qnx server 0.0.0.0 7000
+```
+
+설정 스크립트는 기존 vmx0/vmx1을 JSON의 NIC 이름으로 바꾸고 IP·netmask·호스트 반환 경로를 적용합니다. 드라이버를 시작하거나 이미지를 만들지 않습니다. route add를 포함하므로 초기 설정 시 한 번 실행합니다.
+
+호스트에서는 앞의 `check 198.18.1.1 7000`, 하위 Peer에서는 `check 198.18.2.1 7000` 명령으로 확인합니다. 종료는 **게스트 echo → VM → 호스트 `network.sh stop`** 순서입니다.
+
+**검증:** Linux 빌드·상하위 TCP/UDP echo·정상 종료, QNX 호스트 TAP·명령 생성. **미검증:** QNX 빌드·게스트 부팅·게스트 NIC·echo. QNX 이미지·SDK는 포함하지 않습니다.

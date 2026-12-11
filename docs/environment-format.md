@@ -31,7 +31,7 @@ JSON만 있는 폴더나 새 폴더에 저장하면 스크립트와 가이드도
 
 ## v1: Linux/QNX 상·하위 구성
 
-최상위 키는 `schema_version`, `name`, `host`, `nodes`, `network`, `execution`, `layout`이다. [platforms 예제](../examples/platforms/environment.json)를 기준으로 한다.
+최상위 키는 `schema_version`, `name`, `host`, `nodes`, `network`, `execution`, `layout`이다. [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/environment.json)를 기준으로 한다.
 
 | 위치 | 의미 |
 |---|---|

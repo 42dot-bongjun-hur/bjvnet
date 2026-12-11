@@ -17,7 +17,7 @@ from bjvnet.runtime import (observe_environment, recorded_environment, stop_envi
                                start_environment, validate_execution)
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / 'examples/platforms/environment.json'
+EXAMPLE = ROOT / 'examples/linux-qnx-routed/environment.json'
 
 
 class EnvironmentTests(unittest.TestCase):

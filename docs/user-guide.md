@@ -59,7 +59,7 @@ mkdir -p build/first-network
 
 ## 3. 내 프로젝트 만들기
 
-1. GUI에서 **골든 예제 열기**를 누릅니다.
+1. GUI에서 **Linux veth 예제 열기**를 누릅니다.
 2. **프로젝트 예제 만들기…**를 누릅니다.
 3. 앞에서 만든 `~/src/bjvnet/build/first-network` 폴더를 선택합니다.
 4. 상단 **환경 정의 파일**이 해당 폴더의 `environment.json`으로 바뀌었는지 확인합니다.
@@ -103,7 +103,7 @@ cd ~/src/bjvnet
 
 ```sh
 mkdir -p build/echo
-cc -std=c99 -Wall -Wextra -O2 examples/echo/echo.c -o build/echo/echo
+cc -std=c99 -Wall -Wextra -O2 examples/linux-veth/echo.c -o build/echo/echo
 ./build/first-network/network.sh start linux
 ```
 
@@ -125,6 +125,8 @@ sudo ip -n bjvnet-net-b -br addr show dev net0
 이번 실습은 터미널의 `network.sh`로 시작하고 종료합니다. GUI의 **직접 실행 도구**는 별도의 실행 경로입니다. GUI에서 직접 시작한 망을 종료할 때 **환경 종료**를 사용하고, 이번처럼 스크립트로 시작한 망은 같은 프로젝트의 `network.sh stop`으로 종료하세요.
 
 ## 6. TCP/UDP echo 확인하기
+
+echo는 서버가 받은 데이터를 그대로 돌려주는 통신 확인 방식입니다. 여기서는 Linux veth 예제에 포함된 `echo.c`를 빌드하고, 망 구성과 별도로 서버와 클라이언트를 실행합니다.
 
 터미널 B에서 서버를 실행합니다. 이 명령은 서버가 종료될 때까지 터미널을 사용합니다.
 
@@ -256,8 +258,8 @@ sudo ip netns exec bjvnet-net-a ./build/echo/echo check 198.18.0.6 7000 'hello a
 
 ## QNX와 다음 단계
 
-QNX는 Linux 호스트의 QEMU/TAP 대상입니다. 자유 Linux 그래프에 QNX 노드를 추가하는 기능은 아직 제공하지 않습니다. [platforms 예제](../examples/platforms/README.md)의 v1 구성을 별도 폴더에 복사하고, 실제 호스트 NIC·외부 클라이언트 주소·QEMU 이미지 경로를 환경에 맞게 편집하세요.
+QNX는 Linux 호스트의 QEMU/TAP 대상입니다. 자유 Linux 그래프에 QNX 노드를 추가하는 기능은 아직 제공하지 않습니다. [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/README.md)의 v1 구성을 별도 폴더에 복사하고, 실제 호스트 NIC·외부 클라이언트 주소·QEMU 이미지 경로를 환경에 맞게 편집하세요.
 
 QNX 구성에서 `network.sh start qnx`는 호스트 TAP을 준비하고 QEMU 참고 명령을 출력합니다. 준비한 VM은 사용자가 별도로 부팅합니다. vmxnet3 드라이버와 NIC가 준비된 게스트에는 생성된 `guest-network.sh`를 적용하고, QNX용으로 빌드한 echo를 따로 실행합니다. 종료 순서는 **게스트 echo → VM → 호스트 `network.sh stop`**입니다.
 
-현재 검증 범위는 Linux echo와 QNX 호스트 TAP·명령 생성까지입니다. 실제 QNX 빌드·게스트 부팅·게스트 NIC·echo는 미검증입니다. 이어지는 절차는 [echo 안내](../examples/echo/README.md#qnx-게스트), [검증 범위](network-examples.md), [환경 파일 계약](environment-format.md)을 참고하세요.
+현재 검증 범위는 Linux echo와 QNX 호스트 TAP·명령 생성까지입니다. 실제 QNX 빌드·게스트 부팅·게스트 NIC·echo는 미검증입니다. 이어지는 절차는 [QNX 게스트 echo](../examples/linux-qnx-routed/README.md#qnx-게스트-echo), [검증 범위](network-examples.md), [환경 파일 계약](environment-format.md)을 참고하세요.

@@ -1,6 +1,6 @@
 # 네트워크·echo 검증
 
-기준 예제는 두 Linux namespace의 [golden](../examples/golden/ENVIRONMENT.md), Linux/QNX 상·하위 네트워크의 [platforms](../examples/platforms/README.md)다. 통신 진단에는 동일한 [POSIX C echo 소스](../examples/echo/echo.c)를 사용한다.
+기준 예제는 두 Linux namespace의 [Linux veth 예제](../examples/linux-veth/README.md), Linux/QNX 상·하위 네트워크의 [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/README.md)다. 각 예제 폴더의 `echo.c`로 TCP/UDP 통신을 확인한다. 두 샘플은 Linux/QNX 공용 POSIX C 소스다.
 
 `NETWORK_READY`는 네트워크 구성 관측, `ECHO_READY`는 별도 서버 시작 알림, `ECHO_OK`는 클라이언트의 TCP/UDP 원문 일치 결과다. 서로 다른 증거이며 GUI는 서버 로그를 현재 망 상태로 해석하지 않는다.
 

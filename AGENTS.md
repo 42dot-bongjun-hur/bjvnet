@@ -4,7 +4,7 @@
 
 - 독립적인 Linux/QNX 네트워크 GUI 도구다. 특정 응용 프로토콜·서버·시험 도구에 의존하지 않는다.
 - 작업 전 README.md, docs/network-examples.md를 읽는다.
-- GUI 기본 예제와 신규 프로젝트는 examples/golden의 일반 Linux veth 망이다. examples/platforms는 Linux/QNX 상·하위 망이고, 통신 진단은 examples/echo의 POSIX C TCP/UDP echo다.
+- GUI 기본 예제와 신규 프로젝트는 examples/linux-veth의 일반 Linux veth 망이다. examples/linux-qnx-routed는 Linux/QNX 상·하위 망이다. 각 예제의 echo.c는 POSIX C TCP/UDP 통신 확인용 샘플이다.
 - Python 3.10+와 PySide6 Qt Widgets를 사용한다. 프로젝트 전용 가상환경에서 검증한다.
 
 ## 구현 경계

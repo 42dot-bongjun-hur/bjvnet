@@ -52,4 +52,4 @@ bjvnet init --environment /path/to/project/environment.json --with-script
 bjvnet-gui --environment /path/to/project/environment.json
 ```
 
-기본 프로젝트는 두 Linux namespace를 veth로 연결합니다. GUI의 **프로젝트 예제 만들기…**에서도 같은 세 파일을 생성합니다. 기존 파일은 초기화로 덮어쓰지 않습니다. Linux/QNX 구성은 배포 저장소의 `examples/platforms`를 참고합니다.
+기본 프로젝트는 두 Linux namespace를 veth로 연결합니다. GUI의 **프로젝트 예제 만들기…**에서도 같은 세 파일을 생성합니다. 기존 파일은 초기화로 덮어쓰지 않습니다. Linux/QNX 구성은 배포 저장소의 `examples/linux-qnx-routed`를 참고합니다.

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class GraphTests(unittest.TestCase):
     def setUp(self):
-        self.document = load_environment(ROOT / 'examples/golden/environment.json')
+        self.document = load_environment(ROOT / 'examples/linux-veth/environment.json')
 
     def test_graph_needs_only_nodes_ports_and_links(self):
         self.assertEqual(set(self.document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout'})

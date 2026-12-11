@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "name": "Linux / QNX echo network",
+  "name": "Linux / QNX routed network",
   "host": {
     "interface": "eth0",
     "windows_ip": "192.0.2.1"

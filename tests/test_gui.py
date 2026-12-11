@@ -21,7 +21,7 @@ from bjvnet.config import load_environment, save_environment, shell_values
 from editor import EnvironmentEditor
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = ROOT / "examples/platforms/environment.json"
+REFERENCE = ROOT / "examples/linux-qnx-routed/environment.json"
 ENV = "environment.json"
 SERVER = "/nodes/linux"
 VM = "/execution/qnx"
@@ -613,7 +613,7 @@ class NativeTests(unittest.TestCase):
 
     def test_bundled_example_opens_without_sibling_checkout(self):
         self.window.open_example()
-        self.assertEqual(Path(self.window.snapshot['root']), ROOT / 'examples/golden/environment.json')
+        self.assertEqual(Path(self.window.snapshot['root']), ROOT / 'examples/linux-veth/environment.json')
         self.assertTrue(self.window.save_action.isEnabled())
         self.assertEqual(len(self.window.items), 4)
 

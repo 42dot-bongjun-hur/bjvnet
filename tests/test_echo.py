@@ -16,7 +16,7 @@ class EchoTests(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.folder.cleanup)
         cls.binary = Path(cls.folder.name) / 'echo'
-        source = Path(__file__).resolve().parents[1] / 'examples/echo/echo.c'
+        source = Path(__file__).resolve().parents[1] / 'examples/linux-veth/echo.c'
         subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(source), '-o', str(cls.binary)], check=True)
 
     def setUp(self):

@@ -30,7 +30,7 @@ class NetworkScriptTests(unittest.TestCase):
         return text
 
     def test_export_renders_the_actual_gui_endpoints_and_addresses(self):
-        source = ROOT / 'examples/golden/environment.json'
+        source = ROOT / 'examples/linux-veth/environment.json'
         document = load_environment(source)
         document['nodes']['left']['namespace'] = 'edited-a'
         document['ports']['left-port']['addresses'] = ['198.18.0.9/30']
@@ -42,7 +42,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), original)
 
     def test_linux_export_reuses_existing_setup_and_cleanup_commands(self):
-        source = ROOT / 'examples/platforms/environment.json'
+        source = ROOT / 'examples/linux-qnx-routed/environment.json'
         document = load_environment(source)
         text = self.export(document, source, 'linux')
         self.assertIn('LAB_PORT_ROUTER=veth-uplink', text)
@@ -53,7 +53,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertNotIn('--bind-ip', text)
 
     def test_qnx_configuration_and_helper_are_readable_in_one_script(self):
-        source = ROOT / 'examples/platforms/environment.json'
+        source = ROOT / 'examples/linux-qnx-routed/environment.json'
         document = load_environment(source)
         document['execution']['qnx'].update(cpus=3, memory_mb=768, kernel='missing/ifs.bin', disk='missing/disk.vmdk')
         document['network']['qnx']['down']['netdev'] = 'custom-net1'
@@ -71,7 +71,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertNotIn('exec "${qemu_command[@]}"', text)
 
     def test_removed_actions_are_rejected_before_privilege_or_state_creation(self):
-        source = ROOT / 'examples/golden/environment.json'
+        source = ROOT / 'examples/linux-veth/environment.json'
         self.export(load_environment(source), source, 'linux')
         for action in ('start-server', 'status', 'check', 'plan', 'up', 'down', 'qemu-command'):
             result = subprocess.run(['bash', str(self.path), action], capture_output=True, text=True)
@@ -80,7 +80,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertFalse((self.folder / ('.' + self.path.stem + '.state')).exists())
 
     def test_guest_network_settings_follow_the_same_json(self):
-        document = load_environment(ROOT / 'examples/platforms/environment.json')
+        document = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
         document['network']['qnx']['up']['nic'] = 'guest-upper'
         document['network']['addresses']['dut_up'] = {'ip': '192.0.2.5', 'prefix': 28}
         text = guest_network(document)
@@ -120,7 +120,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertEqual(before, {item.name: item.read_bytes() for item in outputs})
 
     def test_all_examples_follow_the_same_project_contract(self):
-        for example in ('golden', 'platforms'):
+        for example in ('linux-veth', 'linux-qnx-routed'):
             with self.subTest(example=example):
                 source = ROOT / 'examples' / example
                 path = self.folder / example / 'environment.json'
@@ -166,7 +166,7 @@ class NetworkScriptTests(unittest.TestCase):
                         save_project(path)
                         path.with_name('ENVIRONMENT.md').unlink()
                     before = {item.name: (item.read_bytes(), item.stat().st_mode) for item in folder.iterdir()}
-                    document = load_environment(ROOT / 'examples/golden/environment.json')
+                    document = load_environment(ROOT / 'examples/linux-veth/environment.json')
                     document['name'] = 'changed project'
                     def fail(source, destination):
                         if Path(destination) == folder / failed_name:
@@ -181,7 +181,7 @@ class NetworkScriptTests(unittest.TestCase):
         for empty in (False, True):
             with self.subTest(empty=empty):
                 document = load_environment(ROOT / 'bjvnet/templates/network.json' if empty
-                                            else ROOT / 'examples/golden/environment.json')
+                                            else ROOT / 'examples/linux-veth/environment.json')
                 document['links'] = {}
                 path = self.folder / str(empty) / 'environment.json'
                 save_project(path, document)

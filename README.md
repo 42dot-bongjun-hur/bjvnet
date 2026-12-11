@@ -51,7 +51,7 @@ JSON을 편집·저장하면 스크립트도 갱신됩니다. JSON만 있는 폴
 ./network.sh stop
 ```
 
-기본 프로젝트는 두 Linux namespace의 veth 연결입니다. [골든 예제](examples/golden/ENVIRONMENT.md)를 사용하거나 CLI로 생성합니다.
+기본 프로젝트는 두 Linux namespace의 veth 연결입니다. [Linux veth 예제](examples/linux-veth/README.md)를 사용하거나 CLI로 생성합니다.
 
 ```sh
 .venv/bin/bjvnet init --environment /path/to/project/environment.json --with-script
@@ -62,9 +62,10 @@ JSON을 편집·저장하면 스크립트도 갱신됩니다. JSON만 있는 폴
 
 | 예제 | 구성 | 통신 확인 |
 |---|---|---|
-| [golden](examples/golden/ENVIRONMENT.md) | 자유 Linux 그래프: 두 namespace·veth | TCP/UDP echo |
-| [platforms](examples/platforms/README.md) | Linux veth / QNX TAP, 상·하위 링크·라우팅·NAT | Linux 상·하위 echo 검증, QNX 게스트는 별도 실행 |
-| [echo](examples/echo/README.md) | Linux/QNX 공용 POSIX C echo 소스 | TCP 스트림·UDP 데이터그램의 원문 반환 검사 |
+| [Linux veth 예제](examples/linux-veth/README.md) | 자유 Linux 그래프: 두 namespace·veth | TCP/UDP echo |
+| [Linux/QNX 라우팅 예제](examples/linux-qnx-routed/README.md) | Linux veth / QNX TAP, 상·하위 링크·라우팅·NAT | Linux 상·하위 echo 검증, QNX 게스트는 별도 실행 |
+
+각 예제 폴더에 통신 확인용 `echo.c`와 실행 방법을 함께 넣었습니다. echo 서버는 받은 데이터를 그대로 돌려주고 클라이언트는 원문과 비교합니다. GUI가 생성하는 세 파일에는 echo 소스가 포함되지 않으며, 필요하면 예제에서 가져와 별도로 빌드·실행합니다.
 
 `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인 결과입니다. `ECHO_OK`는 별도 프로그램으로 송수신한 바이트가 일치했다는 결과입니다. 생성 스크립트와 GUI의 네트워크 실행은 앱·echo 서버·VM을 자동 시작하지 않습니다.
 
@@ -80,7 +81,13 @@ v2는 자유 Linux namespace/veth 그래프입니다. v1은 Linux/QNX 상·하�
 
 ## 코드 구성과 검사
 
-`bjvnet/`는 환경 정의·모델·명령 계획·스크립트 생성·네트워크 수명 관리를 담은 Python 패키지입니다. `app.py`, `diagram.py`, `editor.py`, `runner.py`는 GUI입니다. 예제와 선택적 echo 진단은 `examples/`에 있습니다. 특정 응용 프로토콜이나 서버 빌드에는 의존하지 않습니다.
+`bjvnet/`는 환경 정의·모델·명령 계획·스크립트 생성·네트워크 수명 관리를 담은 Python 패키지입니다. `app.py`, `diagram.py`, `editor.py`, `runner.py`는 GUI입니다. 특정 응용 프로토콜이나 서버 빌드에는 의존하지 않습니다.
+
+```text
+examples/
+├── linux-veth/         # 두 Linux namespace의 veth 직접 연결 + echo.c
+└── linux-qnx-routed/   # Linux/QNX 상·하위 망, 라우팅·NAT + echo.c
+```
 
 ```sh
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q

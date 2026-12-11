@@ -263,10 +263,10 @@ def main():
         return inside(args.inside, json.loads(args.outer))
     output = ROOT / 'build' / ('network-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ'))
     output.mkdir(parents=True)
-    subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples/echo/echo.c'), '-o', str(output / 'echo')], check=True)
+    subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples/linux-veth/echo.c'), '-o', str(output / 'echo')], check=True)
     outer = {name: os.readlink('/proc/self/ns/' + name) for name in ('user', 'net', 'mnt', 'pid')}
     sources = [*ROOT.glob('*.py'), *ROOT.joinpath('bjvnet').rglob('*.py'),
-               *ROOT.joinpath('examples').glob('*/environment.json'), ROOT / 'examples/echo/echo.c']
+               *ROOT.joinpath('examples').glob('*/environment.json'), *ROOT.joinpath('examples').glob('*/echo.c')]
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in sources}
     print('RESULTS=' + str(output), flush=True)
     argv = ['unshare', '--user', '--map-root-user', '--net', '--mount', '--pid', '--fork', '--kill-child', '--mount-proc',

@@ -30,7 +30,7 @@ from bjvnet.network_script import export_network_script, save_project
 from runner import EnvironmentRunner
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_ENVIRONMENT = ROOT / "examples/golden/environment.json"
+DEFAULT_ENVIRONMENT = ROOT / "examples/linux-veth/environment.json"
 if not DEFAULT_ENVIRONMENT.is_file():
     DEFAULT_ENVIRONMENT = TEMPLATE
 
@@ -94,7 +94,7 @@ class MainWindow(QMainWindow):
         self.edit_action.setEnabled(False)
         self.save_action.setEnabled(False)
         self.save_as_action.setEnabled(False)
-        toolbar.addAction("골든 예제 열기", self.open_example)
+        toolbar.addAction("Linux veth 예제 열기", self.open_example)
         toolbar.addAction('새 네트워크', self.new_network)
         self.addToolBarBreak()
         graph_toolbar = QToolBar('네트워크 그리기', self)

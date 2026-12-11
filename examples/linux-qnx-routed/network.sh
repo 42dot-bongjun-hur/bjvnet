@@ -41,7 +41,7 @@ fi
 project_dir=$(realpath -m -- "$(dirname -- "$script")"/.)
 root=$project_dir
 if [[ $action == start ]]; then
-python3 - "$project_dir/environment.json" ef531ab80ae04e740139241e9bd1052cf1b4a138065f694691ab92584088117b <<'BJVNET_CONFIG_CHECK'
+python3 - "$project_dir/environment.json" aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711 <<'BJVNET_CONFIG_CHECK'
 import hashlib, json, sys
 with open(sys.argv[1], encoding='utf-8') as source:
     document = json.load(source)
@@ -221,7 +221,7 @@ printf '%s\n' 'host-snat-v3' > "$run_dir/network-layout"
 cat > "$run_dir/environment.json" <<'BJVNET_DEFINITION'
 {
   "schema_version": 1,
-  "name": "Linux / QNX echo network",
+  "name": "Linux / QNX routed network",
   "host": {
     "interface": "eth0",
     "windows_ip": "192.0.2.1"

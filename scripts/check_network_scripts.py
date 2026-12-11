@@ -45,11 +45,12 @@ def inside(output, outer):
         assert json.loads(run('ip', '-j', 'netns', 'list').stdout) == []
         assert {row['ifname'] for row in json.loads(run('ip', '-j', 'link').stdout)} <= {'lo', 'eth0'}
 
-    def echo_check(namespace, bind_ip, checks, label):
+    def echo_check(namespace, bind_ip, checks, label, example='linux-veth'):
         log_path = output / ('echo-' + label + '.log')
         prefix = ['ip', 'netns', 'exec', namespace] if namespace else []
         with log_path.open('w') as log:
-            server = subprocess.Popen([*prefix, str(output / 'echo'), 'server', bind_ip, '7000'], stdout=log, stderr=subprocess.STDOUT)
+            binary = str(output / ('echo-' + example))
+            server = subprocess.Popen([*prefix, binary, 'server', bind_ip, '7000'], stdout=log, stderr=subprocess.STDOUT)
             try:
                 deadline = time.monotonic() + 5
                 while 'ECHO_READY' not in log_path.read_text():
@@ -57,7 +58,7 @@ def inside(output, outer):
                     time.sleep(.02)
                 for client_namespace, destination in checks:
                     client = ['ip', 'netns', 'exec', client_namespace] if client_namespace else []
-                    result = run(*client, str(output / 'echo'), 'check', destination, '7000', 'network echo check')
+                    result = run(*client, binary, 'check', destination, '7000', 'network echo check')
                     assert 'ECHO_OK tcp+udp' in result.stdout
             finally:
                 server.send_signal(signal.SIGTERM)
@@ -65,7 +66,7 @@ def inside(output, outer):
             assert server.returncode == 0 and 'ECHO_STOPPED' in log_path.read_text(), log_path.read_text()
 
     report = {'isolated': current, 'cases': [], 'passed': False}
-    definition = load_environment(ROOT / 'examples/platforms/environment.json')
+    definition = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
     windows = IPv4Address(definition['host']['windows_ip'])
     ingress = next(address for address in IPv4Network(f'{windows}/24', strict=False).hosts() if address != windows)
     run('ip', 'link', 'add', 'eth0', 'type', 'dummy')
@@ -73,7 +74,7 @@ def inside(output, outer):
     run('ip', 'link', 'set', 'eth0', 'up')
     initial_forward = Path('/proc/sys/net/ipv4/conf/eth0/forwarding').read_text()
 
-    for kind, target in (('golden', 'linux'), ('platforms', 'linux'), ('platforms', 'qnx')):
+    for kind, target in (('linux-veth', 'linux'), ('linux-qnx-routed', 'linux'), ('linux-qnx-routed', 'qnx')):
         folder = output / (kind + '-' + target)
         folder.mkdir()
         source = folder / 'environment.json'
@@ -96,12 +97,12 @@ def inside(output, outer):
         original_source = source.read_bytes()
         started = run('bash', str(script), 'start')
         assert 'NETWORK_READY' in started.stdout
-        if kind == 'platforms':
+        if kind == 'linux-qnx-routed':
             active = Path((state / 'current-run').read_text().strip())
             assert load_environment(active / 'environment.json') == document
             assert (active / 'project-root').read_text().strip() == str(source.parent)
         observed = {}
-        if kind == 'golden':
+        if kind == 'linux-veth':
             scopes = [(document['nodes'][port['node']]['namespace'], port['name'], port['addresses'])
                       for port in document['ports'].values()]
         else:
@@ -124,7 +125,7 @@ def inside(output, outer):
             assert not run('ip', 'netns', 'pids', namespace['name']).stdout.strip()
         assert not (state / 'vm.pid').exists()
         assert run('bash', str(script), 'start', check=False).returncode != 0
-        if kind == 'golden':
+        if kind == 'linux-veth':
             echo_check('bjvnet-net-b', '198.18.0.2', [('bjvnet-net-a', '198.18.0.2')], kind + '-linux')
             manual = subprocess.Popen(['ip', 'netns', 'exec', 'bjvnet-net-a', 'sleep', '60'])
             try:
@@ -139,7 +140,7 @@ def inside(output, outer):
                 manual.wait(timeout=5)
         elif target == 'linux':
             echo_check(document['nodes']['linux'], '0.0.0.0', [('', document['network']['addresses']['dut_up']['ip']),
-                       (document['nodes']['peer'], document['network']['addresses']['dut_down']['ip'])], kind + '-linux')
+                       (document['nodes']['peer'], document['network']['addresses']['dut_down']['ip'])], kind + '-linux', example=kind)
         else:
             assert '미검증' in started.stdout
             command = started.stdout.splitlines()[-1]
@@ -154,7 +155,7 @@ def inside(output, outer):
         run('bash', str(script), 'stop')
         run('bash', str(script), 'stop')
         source.write_bytes(original_source)
-        if kind == 'golden':
+        if kind == 'linux-veth':
             from bjvnet.network_script import export_network_script
             run('bash', str(script), 'start')
             document['nodes']['left']['namespace'] = 'edited-after-export'
@@ -188,7 +189,7 @@ def inside(output, outer):
     from PySide6.QtCore import QTimer
     from editor import EnvironmentEditor
     consumer = output / 'consumer-project'
-    window = MainWindow(ROOT / 'examples/golden/environment.json')
+    window = MainWindow(ROOT / 'examples/linux-veth/environment.json')
     window.show()
     application.processEvents()
     with patch('app.QFileDialog.getExistingDirectory', return_value=str(consumer)):
@@ -199,8 +200,8 @@ def inside(output, outer):
         dialog = application.activeModalWidget()
         try:
             assert isinstance(dialog, EnvironmentEditor)
-            for pointer, value in ((('nodes', 'left', 'namespace'), 'golden-a'),
-                                   (('ports', 'left-port', 'name'), 'golden0')):
+            for pointer, value in ((('nodes', 'left', 'namespace'), 'edited-a'),
+                                   (('ports', 'left-port', 'name'), 'edited0')):
                 dialog.fields[pointer][0].setText(1, value)
             dialog.apply()
             assert not dialog.error.text(), dialog.error.text()
@@ -212,16 +213,16 @@ def inside(output, outer):
     if errors:
         raise errors[0]
     assert window.save()
-    window.grab().save(str(output / 'golden-project.png'))
+    window.grab().save(str(output / 'linux-veth-project.png'))
     window.close()
     moved = output / 'relocated-project'
     consumer.rename(moved)
     script, definition = moved / 'network.sh', moved / 'environment.json'
     document = load_environment(definition)
-    assert document['ports']['left-port']['name'] == 'golden0'
+    assert document['ports']['left-port']['name'] == 'edited0'
     run('bash', str(script), 'start', 'linux')
-    run('ip', '-n', 'golden-a', 'link', 'show', 'dev', 'golden0')
-    echo_check('bjvnet-net-b', '198.18.0.2', [('golden-a', '198.18.0.2')], 'golden-edited')
+    run('ip', '-n', 'edited-a', 'link', 'show', 'dev', 'edited0')
+    echo_check('bjvnet-net-b', '198.18.0.2', [('edited-a', '198.18.0.2')], 'linux-veth-edited')
     # Cleanup remains possible after source changes; stale starts are rejected.
     saved = definition.read_bytes()
     document['nodes']['left']['namespace'] = 'stale-edit'
@@ -230,7 +231,7 @@ def inside(output, outer):
     assert run('bash', str(script), 'start', 'linux', check=False).returncode != 0
     clean()
     definition.write_bytes(saved)
-    report['cases'].append({'definition': 'golden-consumer', 'platforms': ['linux'],
+    report['cases'].append({'definition': 'linux-veth-consumer', 'platforms': ['linux'],
                             'gui_save_regenerated': True, 'relocated': True, 'stale_rejected': True, 'cleanup': True})
 
     # Network-only controllers must work without images or application binaries.
@@ -238,7 +239,7 @@ def inside(output, outer):
         folder = output / ('controller-' + target)
         folder.mkdir()
         config = folder / 'environment.json'
-        save_environment(load_environment(ROOT / 'examples/platforms/environment.json'), config)
+        save_environment(load_environment(ROOT / 'examples/linux-qnx-routed/environment.json'), config)
         state = folder / 'state'
         command = [sys.executable, '-m', 'bjvnet']
         options = ['--environment', str(config), '--state-dir', str(state), '--target', target]
@@ -281,11 +282,13 @@ def main():
         return inside(args.inside, json.loads(args.outer))
     output = ROOT / 'build' / ('network-scripts-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ'))
     output.mkdir(parents=True)
-    subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples/echo/echo.c'), '-o', str(output / 'echo')], check=True)
+    for example in ('linux-veth', 'linux-qnx-routed'):
+        subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples' / example / 'echo.c'),
+                        '-o', str(output / ('echo-' + example))], check=True)
     outer = {name: os.readlink('/proc/self/ns/' + name) for name in ('user', 'net', 'mnt', 'pid')}
     sources = [*ROOT.glob('*.py'), *ROOT.joinpath('bjvnet').rglob('*.py'), *ROOT.joinpath('bjvnet/internal').glob('*.sh'),
                *ROOT.joinpath('bjvnet/templates').glob('*'),
-               *ROOT.joinpath('examples').glob('*/environment.json'), ROOT / 'examples/echo/echo.c']
+               *ROOT.joinpath('examples').glob('*/environment.json'), *ROOT.joinpath('examples').glob('*/echo.c')]
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in sources}
     print('RESULTS=' + str(output), flush=True)
     command = ['unshare', '--user', '--map-root-user', '--net', '--mount', '--pid', '--fork', '--kill-child', '--mount-proc',
