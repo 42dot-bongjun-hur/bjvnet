@@ -17,6 +17,8 @@ CMD → WSL → GUI 편집·저장 → network.sh start
 
 이 문서는 저장소 위치를 `~/bootcamp/bjvnet`으로 가정합니다. 이미 다른 위치에 설치했다면 이후의 `cd ~/bootcamp/bjvnet`을 실제 위치로 바꾸세요. 코드 블록 위의 **Windows CMD**, **WSL 터미널 A/B**를 확인하고 입력합니다.
 
+설치·프로젝트 폴더 선택·파일 확인·echo 결과에는 실제 실습 캡처를 넣었습니다. 개인 경로와 홈 폴더 이름은 가렸으며 명령과 실행 결과는 그대로 유지했습니다. 실습 캡처를 누르면 원래 크기로 볼 수 있습니다.
+
 ## 0. 진행 전 준비
 
 참가자마다 WSL2와 WSLg, Ubuntu, Python 3.10 이상이 준비되어 있어야 합니다. WSL 설치부터 필요하다면 [사용자 가이드의 환경 준비](user-guide.md#1-linux-실행-환경-준비하기)를 먼저 마칩니다. WSLg의 GUI 지원 조건은 [Microsoft 안내](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps)를 참고하세요.
@@ -58,6 +60,10 @@ cd bjvnet
 python3 -m venv .venv
 ```
 
+[![공개 저장소를 복제하고 Python 가상환경 .venv를 만든 터미널](images/bootcamp/clone-and-venv.png)](images/bootcamp/clone-and-venv.png)
+
+저장소 복제가 끝난 뒤 `bjvnet` 폴더로 들어가 `.venv`를 만든 화면입니다.
+
 모든 참가자가 **WSL 터미널 A**에서 실행합니다.
 
 ```bash
@@ -67,6 +73,10 @@ mkdir -p build/first-network build/echo
 pwd
 .venv/bin/bjvnet-gui &
 ```
+
+[![editable 설치로 bjVNet과 PySide6 의존성을 설치한 터미널](images/bootcamp/install-gui.png)](images/bootcamp/install-gui.png)
+
+`Successfully installed`에서 `bjvnet`, `PySide6-Essentials`, `shiboken6` 설치 완료를 확인합니다. 버전과 다운로드 출력은 설치 시점에 따라 달라질 수 있습니다.
 
 `pwd`에 표시된 저장소 경로를 기억합니다. GUI에서 실습 폴더를 선택할 때 사용합니다. `&`는 GUI를 열어 둔 채 터미널 A에 다음 명령도 입력할 수 있게 합니다. 설치 명령은 의존성과 실행 진입점을 갱신하며, 이후 실행은 `.venv/bin/bjvnet-gui`입니다.
 
@@ -86,11 +96,17 @@ pwd
 4. 상단 **환경 정의 파일**이 이 폴더의 `environment.json`으로 바뀌었는지 확인합니다.
 5. 노드 박스를 조금 움직이고 **Ctrl+S**를 누릅니다. **설정 다시 읽기**를 눌러 위치가 유지되는지 확인합니다.
 
+[![프로젝트 폴더 선택창에서 build 아래 first-network를 선택한 GUI](images/bootcamp/select-project-folder.png)](images/bootcamp/select-project-folder.png)
+
+**프로젝트 예제 만들기…**의 폴더 선택 화면입니다. `first-network`를 선택하고 **Choose**를 눌러 프로젝트를 만듭니다.
+
 첫 실습에서는 IP와 namespace 이름을 바꾸지 않습니다. 터미널 A에서 저장 결과도 확인합니다.
 
 ```bash
 ls build/first-network
 ```
+
+[![ls 명령으로 ENVIRONMENT.md, environment.json, network.sh 세 파일을 확인한 터미널](images/bootcamp/project-files.png)](images/bootcamp/project-files.png)
 
 **확인:** `environment.json`, `network.sh`, `ENVIRONMENT.md`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트도 갱신됩니다. 생성된 `network.sh`는 직접 편집하지 않습니다.
 
@@ -176,6 +192,10 @@ ECHO_OK tcp+udp payload matched
 0
 ```
 
+[![왼쪽 터미널 A의 ECHO_OK와 종료 코드 0, 오른쪽 터미널 B의 ECHO_READY](images/bootcamp/echo-success.png)](images/bootcamp/echo-success.png)
+
+왼쪽은 클라이언트인 터미널 A, 오른쪽은 서버인 터미널 B입니다. 서버가 실행 중인 상태에서 클라이언트의 `ECHO_OK`와 종료 코드 `0`을 확인한 실제 화면입니다.
+
 Node A가 보낸 바이트를 Node B가 TCP와 UDP로 그대로 돌려줬다는 결과입니다. 메시지를 바꿔 한 번 더 실행해도 됩니다.
 
 | 확인한 것 | 이번 실습의 근거 |
@@ -221,6 +241,10 @@ Windows CMD로 돌아오면 창을 닫습니다. 실습 파일은 다음 실행�
 | `기존 namespace` 또는 `이미 시작` | 기존 망을 만든 프로젝트와 진행자를 확인합니다. 해당 프로젝트의 `network.sh stop`으로 정리하며 다른 자원을 임의로 삭제하지 않습니다. |
 | echo가 실패함 | 터미널 B의 `ECHO_READY`, 현재 주소, 목적지 `198.18.0.2`와 포트 `7000`을 확인합니다. |
 | `namespace 프로세스를 먼저 종료하세요` | 터미널 B 서버를 Ctrl+C로 종료합니다. 필요하면 `sudo ip netns pids bjvnet-net-b`로 남은 PID를 확인하고 자신의 프로그램을 종료한 뒤 `stop`을 다시 실행합니다. |
+
+[![echo 클라이언트가 ECHO_FAILED tcp/udp connection, timeout or payload mismatch를 출력한 터미널](images/bootcamp/echo-failure.png)](images/bootcamp/echo-failure.png)
+
+통신 실패 시 볼 수 있는 출력입니다. `ECHO_FAILED`는 연결 실패·시간 초과·원문 불일치를 묶어 알리므로 이 화면만으로 원인을 확정할 수 없습니다. 서버의 현재 실행 여부와 주소·포트를 확인한 뒤 클라이언트를 다시 실행합니다.
 
 ## 실습 마무리
 
