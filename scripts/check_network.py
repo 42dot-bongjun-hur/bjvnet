@@ -34,14 +34,13 @@ def inside(output, outer):
     project.mkdir()
     definition = project / 'environment.json'
     save_environment(load_environment(ROOT / 'src/bjvnet/templates/network.json'), definition)
-    state = project / 'build/bjvnet'
+    state = project / '.network.state'
     application = QApplication([])
     font = Path('/mnt/c/Windows/Fonts/malgun.ttf')
     if font.is_file():
         QFontDatabase.addApplicationFont(str(font))
         application.setFont(QFont('Malgun Gothic', 10))
     window = MainWindow(definition)
-    window.direct_controls.setChecked(True)
     window.show()
     application.processEvents()
     report = {'isolated': current, 'cases': [], 'cleanup': False}
@@ -100,24 +99,26 @@ def inside(output, outer):
         return result
 
     def start():
+        wait(lambda: window.shell.can_execute)
         window.run_button.click()
-        wait(lambda: state.joinpath('graph.json').is_file()
-             and json.loads(state.joinpath('graph.json').read_text())['phase'] == 'running'
-             and window.runner.acknowledged)
-        actual = json.loads(cli('status').stdout)
-        assert actual['controller'] == 'running', actual
-        assert all(row == 'owned' for row in actual['nodes'].values()), actual
+        wait(lambda: window.shell.can_execute)
+        assert (state / 'active').exists(), window.shell.toPlainText()
         expected = load_environment(definition)
+        observed = {}
         for id, port in expected['ports'].items():
-            assert actual['ports'][id]['state'] == 'owned', actual
-            assert actual['ports'][id]['addresses'] == port['addresses'], actual
-            assert 'UP' in actual['ports'][id]['flags'], actual
+            namespace = expected['nodes'][port['node']]['namespace']
+            rows = json.loads(subprocess.check_output(['ip', *(['-n', namespace] if namespace else []),
+                                                     '-j', 'addr', 'show', 'dev', port['name']]))
+            addresses = [f"{value['local']}/{value['prefixlen']}" for row in rows
+                         for value in row['addr_info'] if value['family'] == 'inet']
+            assert addresses == port['addresses'] and 'UP' in rows[0]['flags']
+            observed[id] = rows[0]
         window.status_button.click()
-        wait(lambda: not window.runner.command_active)
+        wait(lambda: not window.status_query.pending and window.shell.can_execute)
         assert window.observation is not None, window.runtime_output.toPlainText()
         for id in expected['ports']:
             assert window.items[id].observed_label == 'UP'
-        report['cases'].append({'case': 'GUI start → JSON endpoints → real namespaces/veth', 'observed': actual})
+        report['cases'].append({'case': 'GUI → PTY → generated network.sh → real namespaces/veth', 'observed': observed})
 
     def echo_check(client_namespace, server_namespace, address):
         log_path = output / ((server_namespace or 'host') + '-echo.log')
@@ -141,7 +142,7 @@ def inside(output, outer):
     def stopped():
         assert not json.loads(subprocess.check_output(['ip', '-j', 'netns', 'list']))
         assert {row['ifname'] for row in json.loads(subprocess.check_output(['ip', '-j', 'link']))} == {'lo'}
-        assert json.loads((state / 'graph.json').read_text())['phase'] == 'stopped'
+        assert not (state / 'active').exists()
 
     try:
         a = add('nodes', 'A', namespace='draw-a')
@@ -156,9 +157,9 @@ def inside(output, outer):
         echo_check('draw-a', 'draw-b', '198.18.0.2')
         original = definition.read_bytes()
         definition.write_text('{invalid JSON')
-        assert json.loads(cli('status').stdout)['controller'] == 'running'
+        assert (state / 'active').exists()
         window.stop_button.click()
-        wait(lambda: not window.runner.active and not window.runner.command_active)
+        wait(lambda: window.shell.can_execute)
         stopped()
         definition.write_bytes(original)
         report['cases'].append({'case': 'stop uses frozen definition after source corruption'})
@@ -173,18 +174,25 @@ def inside(output, outer):
         assert not Path('/run/netns/draw-b').exists()
         echo_check('draw-a', 'draw-c', '198.18.0.2')
         window.stop_button.click()
-        wait(lambda: not window.runner.active and not window.runner.command_active)
+        wait(lambda: window.shell.can_execute)
         stopped()
         report['cases'].append({'case': 'GUI rewires A–B to A–C and restarts the changed network'})
 
         start()
-        window.runner.process.kill()
-        wait(lambda: not window.runner.active)
-        assert window.runner.cleanup_needed
-        window.stop_button.click()
-        wait(lambda: not window.runner.command_active and not window.runner.cleanup_needed)
+        subprocess.run(['bash', str(project / 'network.sh'), 'stop'], check=True)
         stopped()
-        report['cases'].append({'case': 'controller crash retains ownership journal; GUI stop recovers resources'})
+        report['cases'].append({'case': 'GUI start and external network.sh stop share ownership'})
+
+        start()
+        window.close()
+        assert Path('/run/netns/draw-a').exists() and (state / 'active').exists()
+        window = MainWindow(definition)
+        window.show()
+        wait(lambda: window.shell.can_execute)
+        window.stop_button.click()
+        wait(lambda: window.shell.can_execute)
+        stopped()
+        report['cases'].append({'case': 'closing GUI keeps network; reopened GUI stops the same script-owned resources'})
 
         document = load_environment(definition)
         # Existing resources must survive a rejected start.
@@ -205,7 +213,7 @@ def inside(output, outer):
             return command(argv, **options)
         try:
             with patch.object(graph, '_command', side_effect=fail_address):
-                graph.start_network(definition, state)
+                graph.start_network(definition, project / 'build/cli')
         except RuntimeError as exc:
             assert str(exc) == 'injected address failure', str(exc)
         else:
@@ -219,15 +227,15 @@ def inside(output, outer):
         try:
             wait(lambda: str(manual.pid) in subprocess.check_output(['ip', 'netns', 'pids', 'draw-a'], text=True).split())
             window.stop_button.click()
-            wait(lambda: not window.runner.active and not window.runner.command_active)
-            assert json.loads((state / 'graph.json').read_text())['phase'] == 'cleanup_failed'
+            wait(lambda: window.shell.can_execute)
+            assert (state / 'active').exists()
             assert Path('/run/netns/draw-a').exists() and Path('/run/netns/draw-c').exists()
             assert manual.poll() is None
         finally:
             manual.kill()
             manual.wait(timeout=5)
         window.stop_button.click()
-        wait(lambda: not window.runner.command_active and not window.runner.cleanup_needed)
+        wait(lambda: window.shell.can_execute)
         stopped()
         report['cases'].append({'case': 'attached process is preserved; cleanup retry succeeds after its exit'})
 
@@ -243,16 +251,16 @@ def inside(output, outer):
         start()
         echo_check('draw-c', '', '198.18.0.1')
         window.stop_button.click()
-        wait(lambda: not window.runner.active and not window.runner.command_active)
+        wait(lambda: window.shell.can_execute)
         stopped()
         report['cases'].append({'case': 'namespace↔host veth, reversed JSON endpoints, owned cleanup'})
         report['cleanup'] = True
         report['passed'] = True
     finally:
         (output / 'gui.log').write_text(window.runtime_output.toPlainText())
-        if window.runner.active or window.runner.cleanup_needed:
-            window.runner.stop()
-            wait(lambda: not window.runner.active and not window.runner.command_active)
+        if (state / 'active').exists():
+            subprocess.run(['bash', str(project / 'network.sh'), 'stop'], check=True)
+        wait(lambda: not window.shell.busy)
         with patch('bjvnet.gui.app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard):
             window.close()
         (output / 'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')

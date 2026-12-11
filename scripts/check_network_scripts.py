@@ -46,15 +46,18 @@ def inside(output, outer):
         assert {row['ifname'] for row in json.loads(run('ip', '-j', 'link').stdout)} <= {'lo', 'eth0'}
 
     def query(window):
-        window.status_button.click()
         deadline = time.monotonic() + 15
-        while window.runner.command_active:
+        while not window.shell.can_execute:
+            application.processEvents()
+            assert time.monotonic() < deadline
+            time.sleep(.01)
+        window.status_button.click()
+        while window.status_query.pending or not window.shell.can_execute:
             application.processEvents()
             assert time.monotonic() < deadline, window.runtime_output.toPlainText()
             time.sleep(.01)
         application.processEvents()
         assert window.observation is not None, window.runtime_output.toPlainText()
-        assert not window.runner.active
         return window.observation['observation']['resources']
 
     def echo_check(namespace, bind_ip, checks, label, example='linux-veth'):
@@ -103,7 +106,7 @@ def inside(output, outer):
         with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
             window.script_button.click()
         application.processEvents()
-        assert script.is_file() and not window.runner.active
+        assert script.is_file()
         window.grab().save(str(folder / 'gui.png'))
         inventory = query(window)
         assert all(value['state'] == 'missing' for value in inventory.values() if value.get('expected_kind'))

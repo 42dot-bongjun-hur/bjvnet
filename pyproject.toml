@@ -18,7 +18,7 @@ Repository = "https://github.com/42dot-bongjun-hur/bjvnet"
 Issues = "https://github.com/42dot-bongjun-hur/bjvnet/issues"
 
 [project.optional-dependencies]
-gui = ["PySide6-Essentials==6.10.2"]
+gui = ["PySide6-Essentials==6.10.2", "pyte==0.8.2"]
 
 [project.scripts]
 bjvnet = "bjvnet.__main__:main"

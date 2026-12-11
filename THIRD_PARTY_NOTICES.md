@@ -19,9 +19,10 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[gui]'
 ```
 
-pip obtains PySide6-Essentials and its dependencies from the user's configured
+pip obtains PySide6-Essentials, pyte and their dependencies from the user's configured
 package index. bjVNet does not vendor or modify PySide6, Shiboken6 or Qt, and does
-not include their binaries in its own Python package. A local `.venv`, installed
+not include their binaries in its own Python package. pyte and wcwidth are also
+installed separately, without vendoring or modification. A local `.venv`, installed
 dependency packages and build outputs are not part of the source distribution.
 
 This project does not currently publish a bundled executable, AppImage,
@@ -31,8 +32,9 @@ it does not remove their license conditions.
 
 ## GUI dependencies
 
-The current GUI dependency is `PySide6-Essentials==6.10.2`, which requires
-`shiboken6==6.10.2` and supplies Qt libraries. The application uses QtCore,
+The GUI uses `PySide6-Essentials==6.10.2`, which requires
+`shiboken6==6.10.2` and supplies Qt libraries, and `pyte==0.8.2`,
+which parses the terminal screen and requires wcwidth. The application uses QtCore,
 QtGui and QtWidgets; GUI tests also use QtTest.
 
 | Component | Open-source license used here | Upstream |
@@ -40,6 +42,8 @@ QtGui and QtWidgets; GUI tests also use QtTest.
 | PySide6-Essentials | LGPL-3.0-only | [Qt for Python](https://doc.qt.io/qtforpython-6.10/) |
 | Shiboken6 | LGPL-3.0-only | [Qt for Python sources](https://code.qt.io/cgit/pyside/pyside-setup.git/) |
 | Qt libraries used by bjVNet | LGPLv3 option | [Qt licensing](https://doc.qt.io/qt-6.10/licensing.html) |
+| pyte 0.8.2 | LGPLv3 | [pyte](https://github.com/selectel/pyte) |
+| wcwidth (pyte dependency) | MIT | [wcwidth](https://github.com/jquast/wcwidth) |
 
 PySide6 and Shiboken6 also offer alternative GPL and commercial licensing
 options. Their copyrights remain with The Qt Company Ltd. and their respective
@@ -54,7 +58,7 @@ upstream packages and their accompanying documentation.
 
 ## Redistributing dependencies
 
-If a downstream distributor bundles Qt, PySide6 or Shiboken6, the source-only
+If a downstream distributor bundles Qt, PySide6, Shiboken6, pyte or wcwidth, the source-only
 installation policy above no longer describes that distribution. The
 distributor must assess the actual packaged components and their licenses.
 For the LGPLv3 option this includes the required notices and GPLv3/LGPLv3 texts,

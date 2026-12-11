@@ -40,7 +40,12 @@ class GraphGuiTests(unittest.TestCase):
         self.window = MainWindow(self.path)
         self.window.show()
         self.addCleanup(self.window.close)
-        self.app.processEvents()
+        for _ in range(500):
+            self.app.processEvents()
+            if self.window.shell.can_execute:
+                break
+            QTest.qWait(10)
+        self.assertTrue(self.window.shell.can_execute)
 
     def add(self, category, name, *, node=None, namespace=None, addresses=''):
         captured = []
@@ -161,10 +166,10 @@ class GraphGuiTests(unittest.TestCase):
         self.window.disconnect_action.trigger()
         self.assertFalse(self.window.snapshot['document']['links'])
         self.assertTrue(self.window.save())
-        with patch.object(self.window.runner, 'start') as execute:
+        with patch.object(self.window.shell, 'run_command') as execute:
             self.window.start_environment()
-            execute.assert_not_called()
-        self.assertIn('연결되지 않은', self.window.runtime_output.toPlainText())
+            execute.assert_called_once()
+        self.assertIn('연결되지 않은', self.path.with_name('network.sh').read_text())
 
     def test_adding_ports_expands_saved_node_to_keep_all_cards_inside(self):
         a = self.add('nodes', 'A', namespace='draw-a')
@@ -209,13 +214,12 @@ class GraphGuiTests(unittest.TestCase):
                                 'netns': os.readlink('/proc/self/ns/net'), 'mntns': os.readlink('/proc/self/ns/mnt'),
                                 'resources': resources}, 'error': error}
 
-    def test_status_is_visible_without_direct_controls_and_queries_unsaved_configuration(self):
-        self.assertFalse(self.window.direct_controls.isChecked())
+    def test_status_queries_unsaved_configuration_in_the_terminal(self):
         self.assertTrue(self.window.status_button.isVisible())
         before = self.path.read_bytes()
         self.window.snapshot['document']['name'] = 'unsaved observation'
         self.window.mark_dirty()
-        with patch.object(self.window.runner, 'status') as query, patch.object(self.window.runner, 'start') as start:
+        with patch.object(self.window.status_query, 'request') as query, patch.object(self.window.shell, 'run_command') as start:
             self.window.status_button.click()
         query.assert_called_once()
         self.assertEqual(query.call_args.args[2]['name'], 'unsaved observation')
@@ -304,7 +308,7 @@ class GraphGuiTests(unittest.TestCase):
         self.pair()
         script = self.path.parent / 'network export.sh'
         with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
-            with patch.object(self.window.runner, 'start') as start:
+            with patch.object(self.window.shell, 'run_command') as start:
                 self.window.script_button.click()
                 start.assert_not_called()
         self.assertFalse(self.window.dirty)
@@ -313,7 +317,7 @@ class GraphGuiTests(unittest.TestCase):
         self.assertIn(str(script), self.window.runtime_output.toPlainText())
         self.assertIn('start', self.window.runtime_output.toPlainText())
         self.assertIn('stop', self.window.runtime_output.toPlainText())
-        self.assertFalse(self.window.run_button.isVisible())
+        self.assertTrue(self.window.run_button.isVisible())
 
     def test_project_creation_and_save_keep_generated_code_in_sync(self):
         self.pair()

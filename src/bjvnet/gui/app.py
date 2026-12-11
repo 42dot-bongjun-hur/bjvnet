@@ -10,7 +10,7 @@ import sys
 from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog,
+    QApplication, QButtonGroup, QComboBox, QDialog, QDockWidget, QFileDialog,
     QGraphicsScene,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
     QPushButton, QSplitter, QTabWidget, QToolBar, QTreeWidget, QTreeWidgetItem,
@@ -19,12 +19,12 @@ from PySide6.QtWidgets import (
 
 from bjvnet.config import TEMPLATE, load_environment
 from bjvnet.model import build_snapshot
-from bjvnet.runtime import validate_execution
-from bjvnet.network_script import export_network_script, save_project
+from bjvnet.network_script import _PROJECT_MARKER, export_network_script, save_project
 from .diagram import (BLUE, SIDES, BendHandle, ConnectionItem, NamespaceBox, TopologyItem,
                       TopologyView, adapt_manual_route, connection_point, move_route_segment, route_connection)
 from .editor import EnvironmentEditor, NetworkItemEditor
-from .runner import EnvironmentRunner
+from .terminal import StatusQuery, open_terminal
+from .shell import ShellTerminal
 
 
 class MainWindow(QMainWindow):
@@ -44,13 +44,11 @@ class MainWindow(QMainWindow):
         self.manual_routes = {}
         self.bend_handles = {}
         self.bend_key = None
-        self.close_pending = False
         self.rendering_network = False
         self.connect_source = None
         self.observation = None
-        self.observation_phase = 'idle'
-        self.runner = EnvironmentRunner(self)
-        self.runner.observation_ready.connect(self.receive_observation)
+        self.status_query = StatusQuery(self)
+        self.status_query.finished.connect(self.receive_observation)
         self.route_timer = QTimer(self)
         self.route_timer.setSingleShot(True)
         self.route_timer.timeout.connect(self.update_routes)
@@ -169,28 +167,20 @@ class MainWindow(QMainWindow):
         self.project_button = QPushButton('프로젝트 예제 만들기…')
         self.project_button.clicked.connect(self.create_project)
         runtime_row.addWidget(self.project_button)
-        self.direct_controls = QPushButton('직접 실행 도구')
-        self.direct_controls.setCheckable(True)
-        self.direct_controls.setToolTip('네트워크만 준비·종료합니다. 앱·VM·시험은 프로젝트에서 실행합니다.')
-        runtime_row.addWidget(self.direct_controls)
         runtime_row.addWidget(self.script_button)
-        self.script_button.setVisible(False)
-        self.direct_controls.toggled.connect(self.script_button.setVisible)
-        self.run_button = QPushButton('환경 실행')
-        self.run_button.setToolTip('선택한 Linux/QNX 환경을 저장된 JSON으로 기동합니다. 관리자 권한이 필요합니다.')
+        self.run_button = QPushButton('터미널에서 시작')
+        self.run_button.setToolTip('저장한 network.sh start를 하단 터미널에서 실행합니다. 인증과 출력도 터미널에서 확인합니다.')
         self.run_button.clicked.connect(self.start_environment)
-        self.stop_button = QPushButton('환경 종료')
-        self.stop_button.clicked.connect(self.runner.stop)
+        self.stop_button = QPushButton('터미널에서 종료')
+        self.stop_button.clicked.connect(self.stop_environment)
         self.status_button = QPushButton('상태 확인')
         self.status_button.clicked.connect(self.check_runtime_status)
-        self.runtime_label = QLabel(self.runner.message)
+        self.runtime_label = QLabel('실행·인증·출력은 터미널에서 확인합니다.')
         self.runtime_label.setWordWrap(True)
-        for button in (self.run_button, self.stop_button):
-            runtime_row.addWidget(button)
-            button.setVisible(False)
-            self.direct_controls.toggled.connect(button.setVisible)
+        runtime_row.addWidget(self.run_button)
+        runtime_row.addWidget(self.stop_button)
         runtime_row.addWidget(self.status_button)
-        self.status_button.setToolTip('실행하지 않고 현재 정의의 namespace·NIC·TAP을 조회합니다. namespace 조회에는 관리자 인증이 필요할 수 있습니다.')
+        self.status_button.setToolTip('실행하지 않고 현재 정의의 namespace·NIC·TAP을 조회합니다. 터미널에서 인증·조회한 결과만 표시합니다.')
         runtime_row.addWidget(self.runtime_label, 1)
         layout.addLayout(runtime_row)
         self.observation_label = QLabel('현재 망: 조회하지 않음 · 상태 확인으로 기존 자원을 조회할 수 있습니다.')
@@ -243,7 +233,7 @@ class MainWindow(QMainWindow):
         detail_panel = QWidget()
         detail_layout = QVBoxLayout(detail_panel)
         detail_layout.setContentsMargins(10, 0, 0, 0)
-        detail_layout.addWidget(QLabel("선택 항목 · 환경 JSON · 실행 로그"))
+        detail_layout.addWidget(QLabel("선택 항목 · 환경 JSON · 실행 안내"))
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setAccessibleName("선택 항목 상세")
@@ -269,13 +259,12 @@ class MainWindow(QMainWindow):
         self.runtime_output = QPlainTextEdit()
         self.runtime_output.setReadOnly(True)
         self.runtime_output.setMaximumBlockCount(2500)
-        self.runtime_output.setAccessibleName('환경 실행 및 상태 조회 로그')
-        self.runner.output.connect(self.append_runtime_output)
-        self.runner.changed.connect(self.runtime_changed)
+        self.runtime_output.setAccessibleName('터미널 실행 및 상태 조회 안내')
+        self.status_query.changed.connect(self.runtime_changed)
         self.detail_tabs = QTabWidget()
         self.detail_tabs.addTab(self.details, "상세")
         self.detail_tabs.addTab(json_panel, "JSON")
-        self.detail_tabs.addTab(self.runtime_output, "실행 로그")
+        self.detail_tabs.addTab(self.runtime_output, "실행 안내")
         detail_layout.addWidget(self.detail_tabs)
         splitter.addWidget(detail_panel)
         splitter.setSizes([280, 1060, 440])
@@ -286,15 +275,38 @@ class MainWindow(QMainWindow):
                       "박스 드래그: 이동  ·  오른쪽 아래 손잡이: 크기 조절  ·  가까운 접점은 자동 정렬  ·  바깥 빈 공간: 화면 이동\n"
                       "이름·IP·QEMU 매핑 더블클릭: 관련 설정 편집  ·  자동 배치: 영역 분리·접점 정렬\n"
                       "실선: 물리·가상 연결  ·  점선: IP 처리·앱 경로  |  환경 설정과 화면 배치는 저장 버튼으로 environment.json에 기록합니다.\n"
-                      "구성도는 파일 정의입니다. 실행기 동작은 실행 영역, 실제 망·프로세스 조회 결과는 실행 로그에서 확인하세요.")
+                      "구성도는 파일 정의입니다. 실행기 동작은 실행 영역, 명령 출력은 하단 터미널, 현재 망 조회 결과는 상세에서 확인하세요.")
         note.setWordWrap(True)
         note.setToolTip(note.text())
         note.setText('박스 드래그·모서리: 이동·크기 조절 · 이름·IP·QEMU 매핑 더블클릭: 설정 편집\n'
                      '동그라미: 접점 면 선택 · 선의 네모 손잡이: 꺾임 조절 · Ctrl+휠: 확대·축소 · Ctrl+1: 100% 보기\n'
-                     '구성도는 파일 정의입니다. 실제 망·프로세스 조회 결과는 실행 로그에서 확인하세요.')
+                     '구성도는 파일 정의입니다. 명령 출력은 하단 터미널, 현재 망 조회 결과는 상세에서 확인하세요.')
         note.setStyleSheet("color:#7c8c9e; font-size:12px")
         layout.addWidget(note)
         self.help_note, self.example_help = note, note.text()
+        self.terminal_dock = QDockWidget('터미널', self)
+        terminal_panel = QWidget()
+        terminal_layout = QVBoxLayout(terminal_panel)
+        terminal_layout.setContentsMargins(0, 0, 0, 0)
+        terminal_tools = QHBoxLayout()
+        terminal_tools.addWidget(QLabel('Bash · Ctrl+C 중단 · Ctrl+Shift+C/V 복사/붙여넣기'))
+        terminal_tools.addStretch()
+        directory = Path(environment).resolve().parent
+        self.shell = ShellTerminal(Path.cwd() if directory == TEMPLATE.parent else directory, self)
+        self.shell.state_changed.connect(self.runtime_changed)
+        for title, callback in (('프로젝트 폴더', self.open_project_directory),
+                                ('새 셸', self.restart_shell), ('별도 창', self.open_shell_window)):
+            button = QPushButton(title)
+            button.clicked.connect(callback)
+            terminal_tools.addWidget(button)
+        terminal_layout.addLayout(terminal_tools)
+        terminal_layout.addWidget(self.shell)
+        self.terminal_dock.setWidget(terminal_panel)
+        self.terminal_dock.setMinimumHeight(180)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.terminal_dock)
+        self.resizeDocks([self.terminal_dock], [240], Qt.Orientation.Vertical)
+        toolbar.addAction(self.terminal_dock.toggleViewAction())
+        self.terminal_started = False
         self.statusBar().showMessage("환경 편집 → JSON 저장 → 환경 실행 · 기동은 실행 버튼을 누를 때만 수행합니다.")
         self.setStyleSheet("QMainWindow { background:#f5f7fa; } QToolBar { spacing:12px; padding:7px; background:white; border-bottom:1px solid #dce4ed; }"
                            "QLineEdit, QPlainTextEdit, QTreeWidget { background:white; color:#263d55; border:1px solid #d8e1eb; border-radius:5px; padding:6px; }"
@@ -330,22 +342,55 @@ class MainWindow(QMainWindow):
             return self.save()
         return answer == QMessageBox.StandardButton.Discard
 
-    def closeEvent(self, event):
-        if self.close_pending:
-            if self.runner.active or self.runner.command_active or self.runner.cleanup_needed:
-                event.ignore()
-            else:
-                event.accept()
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.terminal_started:
+            try:
+                self.shell.start()
+                self.terminal_started = True
+                QTimer.singleShot(0, lambda: self.resizeDocks([self.terminal_dock], [240], Qt.Orientation.Vertical))
+            except OSError as exc:
+                self.append_runtime_output('터미널 시작 실패: ' + str(exc) + '\n')
+
+    def open_project_directory(self):
+        if not self.snapshot:
             return
-        if self.confirm_discard():
-            if self.runner.active or self.runner.command_active or self.runner.cleanup_needed:
-                self.close_pending = True
-                self.runner.stop()
-                event.ignore()
-            else:
-                event.accept()
+        try:
+            self.terminal_dock.show()
+            directory = Path(self.snapshot['root']).parent
+            self.shell.run_command(['pwd'], Path.cwd() if directory == TEMPLATE.parent else directory)
+        except (OSError, RuntimeError) as exc:
+            self.append_runtime_output(str(exc) + '\n')
+
+    def restart_shell(self):
+        if self.shell.busy:
+            self.append_runtime_output('터미널 작업을 먼저 종료하세요.\n')
+            return
+        try:
+            self.shell.close_shell()
+            self.shell.start()
+        except OSError as exc:
+            self.append_runtime_output('터미널 시작 실패: ' + str(exc) + '\n')
+
+    def open_shell_window(self):
+        directory = Path(self.snapshot['root']).parent if self.snapshot else Path.cwd()
+        try:
+            open_terminal(['bash', '--noprofile', '--norc', '-i'],
+                          Path.cwd() if directory == TEMPLATE.parent else directory)
+        except (OSError, RuntimeError) as exc:
+            self.append_runtime_output(str(exc) + '\n')
+
+    def closeEvent(self, event):
+        if self.shell.busy:
+            QMessageBox.warning(self, '터미널 작업 중', '하단 터미널의 작업을 먼저 종료하세요. Ctrl+C로 중단할 수 있습니다.')
+            event.ignore()
+        elif self.confirm_discard():
+            self.status_query.cancel()
+            self.shell.close_shell()
+            event.accept()
         else:
             event.ignore()
+
 
     def edit_environment(self, checked=False, *, pointers=None):
         if self.snapshot is None:
@@ -470,23 +515,43 @@ class MainWindow(QMainWindow):
             self.runtime_changed()
 
     def start_environment(self):
-        if not self.snapshot or self.runner.active or self.runner.command_active or self.runner.cleanup_needed:
-            return
-        if self.dirty and not self.save():
+        if not self.snapshot or not self.shell.can_execute:
             return
         try:
-            path = self.snapshot['root']
-            document = load_environment(path)
-            if document != self.snapshot['document']:
+            path = Path(self.snapshot['root'])
+            if path.is_file() and load_environment(path) != self.snapshot['document'] and not self.dirty:
                 raise ValueError('JSON 파일이 외부에서 변경됐습니다. 설정을 다시 읽고 실행하세요.')
-            validate_execution(document, Path(path).parent, self.target)
-            self.detail_tabs.setCurrentWidget(self.runtime_output)
-            self.append_runtime_output(f'\n=== {self.target.upper()} 실행 · {path} ===\n')
-            self.runner.start(path, self.target, self.snapshot['sources'][0]['sha256'])
-        except (ValueError, OSError, RuntimeError) as exc:
+            if not self.save():
+                return
+            script = Path(self.snapshot['root']).with_name('network.sh')
+            self.terminal_dock.show()
+            self.shell.run_command(['bash', str(script), 'start', self.target], script.parent)
+            self.observation = None
+            self.observation_label.setText('시작 명령을 보냈습니다 · 현재 망 상태는 다시 조회하세요.')
+            self.refresh_observed_items()
+            self.runtime_label.setText('시작 결과·관리자 인증은 터미널에서 확인하세요. 망 종료는 network.sh stop으로 수행합니다.')
+        except (OSError, ValueError, RuntimeError) as exc:
             self.append_runtime_output(str(exc) + '\n')
             self.detail_tabs.setCurrentWidget(self.runtime_output)
-            self.runtime_label.setText('실행하지 못했습니다 · 실행 로그를 확인하세요')
+            self.runtime_label.setText('명령을 실행하지 못했습니다 · 실행 안내를 확인하세요')
+
+    def stop_environment(self):
+        if not self.snapshot:
+            return
+        try:
+            script = Path(self.snapshot['root']).with_name('network.sh')
+            if not script.is_file() or script.is_symlink() or not _PROJECT_MARKER.search(script.read_text()[:200]):
+                raise ValueError('종료할 프로젝트의 bjVNet network.sh를 확인하세요.')
+            self.terminal_dock.show()
+            self.shell.run_command(['bash', str(script), 'stop'], script.parent)
+            self.observation = None
+            self.observation_label.setText('종료 명령을 보냈습니다 · 실제 반환 결과는 터미널에서 확인하세요.')
+            self.refresh_observed_items()
+            self.runtime_label.setText('프로그램·VM을 먼저 종료하고, 터미널의 네트워크 종료 결과를 확인하세요.')
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.append_runtime_output(str(exc) + '\n')
+            self.detail_tabs.setCurrentWidget(self.runtime_output)
+
 
     def export_script(self):
         if not self.snapshot or (self.dirty and not self.save()):
@@ -540,20 +605,18 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, '프로젝트 생성 실패', str(exc))
 
     def check_runtime_status(self):
-        if self.runner.command_active:
-            return
-        if not self.snapshot and not self.runner.active and not self.runner.cleanup_needed:
+        if self.status_query.pending or not self.snapshot:
             return
         try:
             self.observation = None
-            self.observation_label.setText('현재 망 조회 중 · 관리자 인증이 필요하면 실행 로그를 확인하세요.')
+            self.observation_label.setText('현재 망 조회 중 · 터미널에서 관리자 인증과 조회 결과를 확인하세요.')
             self.refresh_observed_items()
-            self.detail_tabs.setCurrentWidget(self.runtime_output)
-            self.runner.status(self.snapshot['root'] if self.snapshot else self.runner.context['path'], self.target,
-                               self.snapshot['document'] if self.snapshot else None)
+            self.terminal_dock.show()
+            self.status_query.request(self.snapshot['root'], self.target, self.snapshot['document'], self.shell)
         except (ValueError, OSError, RuntimeError) as exc:
             self.append_runtime_output(str(exc) + '\n')
-            self.observation_label.setText('현재 망 조회 실패 · 실행 로그를 확인하세요.')
+            self.observation_label.setText('현재 망 조회 실패 · 실행 안내를 확인하세요.')
+
 
     def receive_observation(self, result):
         if self.snapshot is None:
@@ -652,41 +715,19 @@ class MainWindow(QMainWindow):
         self.runtime_output.ensureCursorVisible()
 
     def runtime_changed(self):
-        active = self.runner.active
-        command = self.runner.command_active
-        if self.runner.phase != self.observation_phase:
-            self.observation_phase = self.runner.phase
-            if self.observation:
-                self.observation = None
-                self.observation_label.setText('실행 상태가 변경됐습니다 · 현재 망 상태를 다시 조회하세요.')
-                self.refresh_observed_items()
-        self.run_button.setText('저장 후 실행' if self.dirty else '환경 실행')
-        owned = active or self.runner.cleanup_needed
-        self.script_button.setEnabled(self.snapshot is not None)
-        self.project_button.setEnabled(self.snapshot is not None)
-        if owned:
-            self.direct_controls.setChecked(True)
-        self.direct_controls.setEnabled(not owned and not command)
-        self.run_button.setEnabled(self.snapshot is not None and not owned and not command)
-        self.stop_button.setEnabled(owned and not command and not self.runner.stop_requested)
-        self.status_button.setEnabled((self.snapshot is not None or owned) and not command)
-        message = self.runner.message
-        if not owned and not command and self.runner.phase == 'idle':
-            message = '프로젝트 예제 만들기 → 설정 편집·저장 → network.sh start · 수정할 파일은 environment.json입니다'
-        if active and self.runner.context:
-            message += ' · 실행 시 정의 사용 (편집/저장은 재실행 시 적용)'
-        self.runtime_label.setText(message)
-        graph = self.snapshot is not None and self.snapshot['document']['schema_version'] == 2
+        configured = self.snapshot is not None
+        self.script_button.setEnabled(configured)
+        self.project_button.setEnabled(configured)
+        self.run_button.setEnabled(configured and self.shell.can_execute)
+        self.run_button.setText('저장 후 터미널에서 시작' if self.dirty else '터미널에서 시작')
+        self.stop_button.setEnabled(configured and self.shell.can_execute and Path(self.snapshot['root']).with_name('network.sh').is_file())
+        self.status_button.setEnabled(configured and self.shell.can_execute and not self.status_query.pending)
+        graph = configured and self.snapshot['document']['schema_version'] == 2
         for action in self.graph_actions:
             action.setEnabled(graph)
-        self.graph_hint.setText('  포트 연결: 두 포트를 차례로 선택 · 네트워크만 실행합니다' if graph
+        self.graph_hint.setText('  포트 연결: 두 포트를 차례로 선택 · 실행은 터미널에서 확인합니다' if graph
                                 else '  기존 Linux/QNX 네트워크(v1) · 자유 편집은 새 네트워크(v2)에서 시작하세요')
-        if self.close_pending and self.runner.phase == 'stop_failed':
-            self.close_pending = False
-        elif self.close_pending and not owned and not command:
-            QTimer.singleShot(0, self.close)
-        elif self.close_pending and owned and not command and not self.runner.stop_requested:
-            self.runner.stop()
+
 
     def change_view(self, target):
         self.remember_layout()
@@ -1317,7 +1358,7 @@ class MainWindow(QMainWindow):
             self.qnx_button.setVisible(False)
             self.help_note.setText('노드 추가 → 포트 추가 → 포트 연결 → 저장 → 실행 스크립트 생성 · 터미널에서 실행하세요.\n'
                                    '이름·주소 더블클릭: 편집 · 박스 드래그/모서리: 이동·크기 · 동그라미: 접점 · 선의 네모 손잡이: 꺾임\n'
-                                   '구성도는 파일 정의입니다. 실제 자원과 주소는 상태 확인 후 실행 로그에서 확인하세요.')
+                                   '구성도는 파일 정의입니다. 실제 자원과 주소는 상태 확인 후 상세에서 확인하세요.')
             document = self.snapshot['document']
             view = self.snapshot['views']['linux']
             data = {entity['id']: entity for entity in view['entities']}

@@ -9,7 +9,6 @@ import json
 from copy import deepcopy
 from datetime import datetime, timezone
 import os
-import sys
 import time
 
 from PySide6.QtCore import QPointF, QTimer, Qt
@@ -63,10 +62,12 @@ class NativeTests(unittest.TestCase):
         warnings.start()
         self.addCleanup(warnings.stop)
         self.window = MainWindow(self.root / ENV)
-        self.window.direct_controls.setChecked(True)
         self.addCleanup(self.window.close)
         self.window.show()
         self.app.processEvents()
+        deadline = time.monotonic() + 5
+        while not self.window.shell.at_prompt and time.monotonic() < deadline:
+            QTest.qWait(10)
         self.window.canvas.fit()
 
     def click_port(self, id):
@@ -94,126 +95,61 @@ class NativeTests(unittest.TestCase):
     def json_pointers(self):
         return '\n'.join(self.window.json_locations.itemData(i) for i in range(self.window.json_locations.count()))
 
-    def use_process_fixture(self):
-        calls = []
-        def launch(process, action, context, extra=()):
-            calls.append((action, dict(context), list(extra)))
-            process.setProgram(sys.executable)
-            process.setArguments([str(Path(__file__).parent / 'fixtures/runtime_cli.py'), action,
-                                  '--environment', context['path'], '--target', context['target'],
-                                  '--state-dir', context['state'], *extra])
-            process.start()
-        launch_patch = patch.object(self.window.runner, '_launch', side_effect=launch)
-        launch_patch.start()
-        self.addCleanup(launch_patch.stop)
-        preflight = patch('bjvnet.gui.app.validate_execution')
-        preflight.start()
-        self.addCleanup(preflight.stop)
-        def cleanup():
-            if self.window.runner.active:
-                self.window.runner.process.terminate()
-                self.window.runner.process.waitForFinished(3000)
-            if self.window.runner.command_active:
-                self.window.runner.command.waitForFinished(3000)
-        self.addCleanup(cleanup)
-        return calls
-
-    def wait_until(self, predicate):
-        deadline = time.monotonic() + 4
-        while not predicate() and time.monotonic() < deadline:
+    def wait_until(self, condition):
+        deadline = time.monotonic() + 5
+        while not condition() and time.monotonic() < deadline:
             QTest.qWait(10)
-        self.assertTrue(predicate(), self.window.runtime_output.toPlainText())
+        self.assertTrue(condition(), self.window.shell.toPlainText())
 
-    def test_run_saves_definition_and_stop_remains_bound_to_original_context(self):
-        calls = self.use_process_fixture()
+    def test_terminal_start_saves_and_sends_the_generated_script(self):
         self.window.snapshot['document']['network']['addresses']['dut_up']['ip'] = '192.0.2.60'
         self.window.mark_dirty()
-        self.assertEqual(self.window.run_button.text(), '저장 후 실행')
-        QTest.mouseClick(self.window.run_button, Qt.MouseButton.LeftButton)
-        self.wait_until(lambda: self.window.runner.acknowledged)
+        with patch.object(self.window.shell, 'run_command') as execute:
+            self.window.start_environment()
         self.assertEqual(load_environment(self.root / ENV)['network']['addresses']['dut_up']['ip'], '192.0.2.60')
-        self.assertIn('통신 준비 미확인', self.window.runtime_label.text())
-        self.assertFalse(self.window.run_button.isEnabled())
-        self.assertTrue(self.window.stop_button.isEnabled())
-        self.window.change_view('qnx')
-        other = self.root / 'other.json'
-        save_environment(load_environment(REFERENCE), other)
-        self.window.root_input.setText(str(other))
-        self.window.reload()
-        QTest.mouseClick(self.window.status_button, Qt.MouseButton.LeftButton)
-        self.wait_until(lambda: not self.window.runner.command_active)
-        self.assertIn('과거 기록: READY', self.window.runtime_output.toPlainText())
-        self.assertIn('준비 미확인', self.window.runtime_label.text())
-        QTest.mouseClick(self.window.stop_button, Qt.MouseButton.LeftButton)
-        self.wait_until(lambda: not self.window.runner.active and not self.window.runner.command_active)
-        self.assertEqual([action for action, _, _ in calls], ['start', 'status', 'stop'])
-        self.assertEqual(calls[0][1], calls[-1][1])
-        self.assertEqual(calls[-1][1]['target'], 'linux')
-        self.assertIn('--expected-sha256', calls[0][2])
-        self.assertEqual(self.window.runner.phase, 'finished')
-        self.assertIn('STOPPED exit=0', self.window.runtime_output.toPlainText())
-        self.assertTrue(self.window.run_button.isEnabled())
+        execute.assert_called_once_with(['bash', str(self.root / 'network.sh'), 'start', 'linux'], self.root)
+        self.assertTrue(self.window.terminal_dock.isVisible())
+        self.assertNotIn('구성 완료', self.window.runtime_label.text())
 
-    def test_close_waits_for_normal_stop_and_failed_stop_allows_retry(self):
-        self.use_process_fixture()
-        self.window.start_environment()
-        self.wait_until(lambda: self.window.runner.acknowledged)
-        deny = Path(self.window.runner.context['state']) / 'deny-stop'
-        deny.touch()
-        self.window.close()
-        self.wait_until(lambda: not self.window.runner.command_active)
+    def test_stop_uses_saved_script_without_saving_current_edits(self):
+        self.assertTrue(self.window.save())
+        original = (self.root / ENV).read_bytes()
+        self.window.snapshot['document']['name'] = 'unsaved change'
+        self.window.mark_dirty()
+        with patch.object(self.window.shell, 'run_command') as execute:
+            self.window.stop_environment()
+        execute.assert_called_once_with(['bash', str(self.root / 'network.sh'), 'stop'], self.root)
+        self.assertEqual((self.root / ENV).read_bytes(), original)
+        self.assertTrue(self.window.dirty)
+
+    def test_close_does_not_issue_a_network_stop(self):
+        with patch.object(self.window.shell, 'run_command') as execute:
+            self.window.close()
+        execute.assert_not_called()
+        self.assertFalse(self.window.isVisible())
+        self.assertIsNone(self.window.shell.pid)
+
+    def test_close_keeps_an_active_terminal_job_until_the_user_interrupts_it(self):
+        self.window.shell.run_command(['sleep', '30'], self.root)
+        self.wait_until(lambda: '$ sleep 30' in self.window.shell.toPlainText())
+        QTest.qWait(50)
+        pid = self.window.shell.pid
+        with patch('bjvnet.gui.app.QMessageBox.warning', return_value=QMessageBox.StandardButton.Ok) as warning:
+            self.window.close()
+        warning.assert_called_once()
         self.assertTrue(self.window.isVisible())
-        self.assertTrue(self.window.runner.active)
-        self.assertFalse(self.window.close_pending)
-        self.assertTrue(self.window.stop_button.isEnabled())
-        deny.unlink()
-        self.window.close()
-        self.wait_until(lambda: not self.window.isVisible())
-        self.assertFalse(self.window.runner.active)
-        self.assertIn('STOPPED exit=0', self.window.runtime_output.toPlainText())
+        self.assertEqual(self.window.shell.pid, pid)
+        QTest.keyClick(self.window.shell, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        self.wait_until(lambda: self.window.shell.can_execute)
 
-    def test_startup_close_is_deferred_until_owned_supervisor_is_available(self):
-        calls = self.use_process_fixture()
-        self.window.start_environment()
-        self.window.close()
-        self.wait_until(lambda: not self.window.isVisible())
-        self.assertEqual([action for action, _, _ in calls], ['start', 'stop'])
-        self.assertFalse(self.window.runner.active)
-
-    def test_abnormal_exit_keeps_cleanup_available_before_another_start(self):
-        self.use_process_fixture()
-        self.window.start_environment()
-        self.wait_until(lambda: self.window.runner.acknowledged)
-        self.window.runner.process.kill()
-        self.wait_until(lambda: not self.window.runner.active)
-        self.assertTrue(self.window.runner.cleanup_needed)
-        self.assertFalse(self.window.run_button.isEnabled())
-        self.assertTrue(self.window.stop_button.isEnabled())
-        QTest.mouseClick(self.window.stop_button, Qt.MouseButton.LeftButton)
-        self.wait_until(lambda: not self.window.runner.command_active)
-        self.assertFalse(self.window.runner.cleanup_needed)
-        self.assertTrue(self.window.run_button.isEnabled())
-
-    def test_close_during_status_waits_and_then_stops_original_run(self):
-        calls = self.use_process_fixture()
-        self.window.start_environment()
-        self.wait_until(lambda: self.window.runner.acknowledged)
-        self.window.check_runtime_status()
-        self.window.close()
-        self.wait_until(lambda: not self.window.isVisible())
-        self.assertEqual([action for action, _, _ in calls], ['start', 'status', 'stop'])
-
-    def test_network_execution_needs_no_application_files_and_rejects_external_changes(self):
-        with patch.object(self.window.runner, 'start') as start:
-            QTest.mouseClick(self.window.run_button, Qt.MouseButton.LeftButton)
-            start.assert_called_once()
-            start.reset_mock()
-            document = load_environment(self.root / ENV)
-            document['name'] = 'external-change'
-            save_environment(document, self.root / ENV)
-            QTest.mouseClick(self.window.run_button, Qt.MouseButton.LeftButton)
-            start.assert_not_called()
-            self.assertIn('외부에서 변경', self.window.runtime_output.toPlainText())
+    def test_external_configuration_changes_are_not_silently_executed(self):
+        document = load_environment(self.root / ENV)
+        document['name'] = 'external-change'
+        save_environment(document, self.root / ENV)
+        with patch.object(self.window.shell, 'run_command') as execute:
+            self.window.start_environment()
+        execute.assert_not_called()
+        self.assertIn('외부에서 변경', self.window.runtime_output.toPlainText())
 
     def make_dogleg(self):
         # Rail editing needs an existing bend, independent of the default layout.
