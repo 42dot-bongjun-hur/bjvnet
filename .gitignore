@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+build/
+dist/
+.pytest_cache/
+.vscode/settings.json
+*.local.env
+
+*.egg-info/
+**/.network*.state/

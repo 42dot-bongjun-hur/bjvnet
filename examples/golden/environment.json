@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "new-project",
+  "nodes": {
+    "left": {
+      "name": "Node A",
+      "kind": "namespace",
+      "namespace": "bjvnet-net-a"
+    },
+    "right": {
+      "name": "Node B",
+      "kind": "namespace",
+      "namespace": "bjvnet-net-b"
+    }
+  },
+  "ports": {
+    "left-port": {
+      "node": "left",
+      "name": "net0",
+      "addresses": [
+        "198.18.0.1/30"
+      ]
+    },
+    "right-port": {
+      "node": "right",
+      "name": "net0",
+      "addresses": [
+        "198.18.0.2/30"
+      ]
+    }
+  },
+  "links": {
+    "wire": {
+      "kind": "veth",
+      "a": "left-port",
+      "b": "right-port"
+    }
+  },
+  "layout": {}
+}

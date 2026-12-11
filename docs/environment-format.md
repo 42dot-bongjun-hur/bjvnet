@@ -1,0 +1,56 @@
+# environment.json 계약
+
+배포 단위는 `environment.json`, `network.sh`, `ENVIRONMENT.md` 세 파일이다. GUI 저장 시 JSON과 생성 스크립트를 갱신한다. 생성물은 직접 편집하지 않는다. 실행에는 Bash·iproute2·flock·Python 3, 라우팅/NAT에는 iptables가 필요하다.
+
+`network.sh start linux|qnx`와 `stop`을 제공한다. v2는 Linux만 지원한다. 앱·VM을 자동 실행하지 않는다. `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인이며 통신 성공과 구분한다. echo는 별도 진단 프로그램이다.
+
+## v2: 자유 Linux 그래프
+
+최상위 키는 `schema_version`, `name`, `nodes`, `ports`, `links`, `layout`이다.
+
+```json
+{
+  "schema_version": 2,
+  "name": "two nodes",
+  "nodes": {
+    "left": {"name": "A", "kind": "namespace", "namespace": "demo-a"},
+    "right": {"name": "B", "kind": "namespace", "namespace": "demo-b"}
+  },
+  "ports": {
+    "a": {"node": "left", "name": "net0", "addresses": ["198.18.0.1/30"]},
+    "b": {"node": "right", "name": "net0", "addresses": ["198.18.0.2/30"]}
+  },
+  "links": {"wire": {"kind": "veth", "a": "a", "b": "b"}},
+  "layout": {}
+}
+```
+
+노드는 `namespace` 또는 기존 기본 공간을 의미하는 `host`이다. host의 namespace는 빈 문자열이다. 포트는 선언한 노드와 IPv4/prefix 목록을 참조한다. veth 포트는 peer 하나와 연결한다. 같은 namespace의 포트 이름과 주소 중복을 거절한다. 실행하려면 모든 포트가 연결되어 있어야 한다. 빈 그래프는 편집·저장할 수 있다.
+
+## v1: Linux/QNX 상·하위 구성
+
+최상위 키는 `schema_version`, `name`, `host`, `nodes`, `network`, `execution`, `layout`이다. [platforms 예제](../examples/platforms/environment.json)를 기준으로 한다.
+
+| 위치 | 의미 |
+|---|---|
+| `host.interface`, `host.windows_ip` | 외부 클라이언트가 접속하는 호스트 NIC와 주소 |
+| `nodes.linux`, `nodes.qnx`, `nodes.peer` | Linux 노드·QEMU 프로세스·하위 Peer의 namespace 이름 |
+| `network.addresses` | `snat`, `probe`, `dut_up`, `dut_down`, `peer`의 IP/prefix |
+| `network.linux` | `router`, `up`, `down`, `peer` veth 끝점 이름 |
+| `network.qnx.up/down` | 호스트 TAP, 게스트 NIC 이름, QEMU netdev, 모델, MAC |
+| `network.udp_port/tcp_port`, `nat_prefix`, `broadcast_ip` | 네트워크 전달 정책과 관리 chain 이름 |
+| `execution.qnx` | QEMU 실행 파일·가속·CPU·메모리·커널·디스크 경로 |
+
+Linux는 기본 호스트 공간과 같은 커널의 namespace를 veth로 연결한다. QNX는 별도 게스트 OS이며 상위 TAP → QEMU netdev → 게스트 NIC, 하위 Peer TAP → QEMU netdev → 게스트 NIC로 연결한다. 중간 bridge를 임의로 추가하지 않는다. net0/net1은 QEMU 매핑 이름으로 게스트 카드 안에 표시한다.
+
+QNX 기동 명령은 참고 출력이다. 이미지와 게스트 초기화는 프로젝트에서 준비한다. vmxnet3 매핑에는 vmx0/vmx1에서 선언한 NIC 이름·IP·호스트 반환 경로를 설정하는 게스트 스크립트를 생성한다. 이 스크립트는 NIC 드라이버를 시작하거나 이미지를 만들지 않는다. 다른 NIC 모델은 호스트 TAP/QEMU 설정을 보존하지만 게스트 초기화 코드는 직접 준비한다.
+
+응용 프로그램의 바이너리·빌드 설정·프로토콜·시험 판정은 이 계약에 포함하지 않는다.
+
+## 배치와 실행 기록
+
+`layout`은 보기별 박스 위치·크기, 면 접점, 수동 꺾임, 보기 범위를 저장한다. JSON Pointer의 출처는 이 JSON을 가리킨다. GUI 표시용 모델을 파일에 중복 저장하지 않는다.
+
+생성 스크립트는 layout을 제외한 설정 해시를 확인한다. 외부 편집으로 달라졌다면 GUI에서 다시 읽고 저장해야 시작할 수 있다. 시작 시 `.network.state/`에 소유 기록·network/mount namespace·Bash 사본을 보관한다. 종료는 생성 당시 정의를 사용하므로 원본 JSON이 손상되거나 GUI에서 수정되어도 정리할 수 있다.
+
+기존 NIC·namespace·route·관리 chain과 충돌하면 시작을 거절한다. 종료는 namespace inode·포트 ifindex 등을 대조하고, namespace에 프로세스가 남아 있으면 삭제를 거절한다. 상태 폴더는 실행 중 이동·삭제하거나 버전 관리하지 않는다. 과거 READY 로그나 PID 파일만으로 실행 중이라고 표시하지 않는다.

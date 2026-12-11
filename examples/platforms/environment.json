@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "name": "Linux / QNX echo network",
+  "host": {
+    "interface": "eth0",
+    "windows_ip": "192.0.2.1"
+  },
+  "nodes": {
+    "linux": "bjvnet-linux",
+    "qnx": "bjvnet-qnx",
+    "peer": "bjvnet-peer"
+  },
+  "network": {
+    "broadcast_ip": "255.255.255.255",
+    "udp_port": 7000,
+    "tcp_port": 7000,
+    "nat_prefix": "BJVNET_LAB",
+    "addresses": {
+      "snat": {
+        "ip": "198.18.0.1",
+        "prefix": 32
+      },
+      "probe": {
+        "ip": "198.18.0.2",
+        "prefix": 32
+      },
+      "dut_up": {
+        "ip": "198.18.1.1",
+        "prefix": 32
+      },
+      "dut_down": {
+        "ip": "198.18.2.1",
+        "prefix": 24
+      },
+      "peer": {
+        "ip": "198.18.2.2",
+        "prefix": 24
+      }
+    },
+    "linux": {
+      "router": "veth-uplink",
+      "peer": "veth-downlink",
+      "up": "veth-up-dut",
+      "down": "veth-down-dut"
+    },
+    "qnx": {
+      "up": {
+        "tap": "tap-uplink",
+        "nic": "vmx-uplink",
+        "netdev": "net0",
+        "model": "vmxnet3",
+        "mac": "02:00:00:00:0d:0a"
+      },
+      "down": {
+        "tap": "tap-downlink",
+        "nic": "vmx-downlink",
+        "netdev": "net1",
+        "model": "vmxnet3",
+        "mac": "02:00:00:00:0d:0b"
+      }
+    }
+  },
+  "execution": {
+    "qnx": {
+      "emulator": "qemu-system-x86_64",
+      "accel": "tcg",
+      "cpus": 2,
+      "memory_mb": 512,
+      "kernel": "images/qnx-ifs.bin",
+      "disk": "images/qnx-disk.qcow2"
+    }
+  },
+  "layout": {}
+}

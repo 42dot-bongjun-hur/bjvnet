@@ -1,0 +1,90 @@
+# bjVNet
+
+**Build and test virtual networks on Linux and WSL2.**
+
+Linux namespace·veth와 QNX/QEMU TAP 네트워크를 구성하는 로컬 GUI 도구입니다. **그린 네트워크를 읽을 수 있는 실행 스크립트로 만들고, TCP/UDP echo로 연결을 확인**합니다. 응용 프로그램과 그 시험 판정은 각 프로젝트에서 관리합니다.
+
+```text
+GUI에서 편집·저장 → network.sh start → 프로그램 실행·echo 확인 → 프로그램 종료 → network.sh stop
+```
+
+## 설치와 실행
+
+Python 3.10+와 PySide6 Qt Widgets를 사용합니다.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[gui]'
+.venv/bin/bjvnet-gui
+```
+
+## 지원 환경
+
+네트워크 실행 호스트는 **Linux 전용**입니다. Windows에서는 **WSL2 안에 설치하고 WSLg로 GUI를 실행**합니다. 네트워크 준비에는 Linux network namespace·veth/TAP·iproute2가 필요합니다.
+
+| 환경 | 역할과 지원 범위 |
+|---|---|
+| Linux / WSL2 | GUI와 네트워크 실행 호스트. 현재 실기동·GUI 검증 환경은 WSL2/WSLg |
+| Windows 네이티브 / macOS | 네트워크 실행 미지원. GUI 단독 실행도 미검증 |
+| QNX | Linux 호스트의 QEMU 게스트 대상. 호스트 TAP·명령 생성 지원, 실제 게스트 부팅·echo는 미검증 |
+
+echo C 소스는 Linux/QNX 공용이며, Linux에서 빌드·통신을 검증했습니다. QNX 호스트에서 GUI나 네트워크 실행기를 제공하는 것은 아닙니다.
+
+## 프로젝트에서 사용
+
+GUI의 **프로젝트 예제 만들기…**로 폴더를 선택하면 세 파일이 생깁니다.
+
+```text
+my-project/
+├── environment.json   # 사용자 설정: GUI에서 수정
+├── network.sh         # 자동 생성: 직접 수정하지 않음
+└── ENVIRONMENT.md     # 프로젝트 적용 가이드
+```
+
+JSON을 편집·저장하면 스크립트도 갱신됩니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash입니다. GUI 설치 없이 터미널에서 실행합니다.
+
+```sh
+./network.sh start linux
+# 별도로 프로그램 실행·통신 확인
+./network.sh stop
+```
+
+기본 프로젝트는 두 Linux namespace의 veth 연결입니다. [골든 예제](examples/golden/ENVIRONMENT.md)를 사용하거나 CLI로 생성합니다.
+
+```sh
+.venv/bin/bjvnet init --environment /path/to/project/environment.json --with-script
+.venv/bin/bjvnet-gui --environment /path/to/project/environment.json
+```
+
+## 예제와 검증 범위
+
+| 예제 | 구성 | 통신 확인 |
+|---|---|---|
+| [golden](examples/golden/ENVIRONMENT.md) | 자유 Linux 그래프: 두 namespace·veth | TCP/UDP echo |
+| [platforms](examples/platforms/README.md) | Linux veth / QNX TAP, 상·하위 링크·라우팅·NAT | Linux 상·하위 echo 검증, QNX 게스트는 별도 실행 |
+| [echo](examples/echo/README.md) | Linux/QNX 공용 POSIX C echo 소스 | TCP 스트림·UDP 데이터그램의 원문 반환 검사 |
+
+`NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인 결과입니다. `ECHO_OK`는 별도 프로그램으로 송수신한 바이트가 일치했다는 결과입니다. 생성 스크립트와 GUI의 네트워크 실행은 앱·echo 서버·VM을 자동 시작하지 않습니다.
+
+QNX는 호스트 TAP 준비와 QEMU 기동 명령 생성을 지원합니다. vmxnet3 구성의 게스트 NIC·IP 설정도 생성합니다. 게스트 OS·드라이버·이미지·SDK는 사용자가 준비하며, 실제 VM의 NIC와 echo 통신은 아직 검증하지 않았습니다. [검증 방법과 한계](docs/network-examples.md)를 확인하세요.
+
+## GUI 기능
+
+노드·포트·연결선 작성, 이름·IP·QEMU 설정 더블클릭 편집, 박스 이동·크기·접점·꺾임·정렬·확대/축소, JSON 위치 조회를 지원합니다. 배치와 실행 설정은 분리합니다.
+
+WSLg에서는 시작할 때 Windows 주 모니터의 표시 배율을 읽어 앱 전체에 적용합니다. Windows 설정은 변경하지 않습니다. 명시적인 Qt 배율 환경변수는 우선하며 조회 실패 시 Qt 기본 동작을 따릅니다. 기본 글꼴은 10pt입니다. 모니터별 배율 자동 전환은 지원하지 않습니다. **Ctrl+1**은 구성도 100%, **Ctrl+0**은 화면에 맞춤입니다.
+
+v2는 자유 Linux namespace/veth 그래프입니다. v1은 Linux/QNX 상·하위 고정 네트워크입니다. 임의 라우트·NAT·bridge·TAP·QEMU를 자유 그래프에서 편집하는 기능은 후속 범위입니다. [환경 파일 계약](docs/environment-format.md)을 참고하세요.
+
+## 코드 구성과 검사
+
+`bjvnet/`는 환경 정의·모델·명령 계획·스크립트 생성·네트워크 수명 관리를 담은 Python 패키지입니다. `app.py`, `diagram.py`, `editor.py`, `runner.py`는 GUI입니다. 예제와 선택적 echo 진단은 `examples/`에 있습니다. 특정 응용 프로토콜이나 서버 빌드에는 의존하지 않습니다.
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q
+QT_QPA_PLATFORM=wayland .venv/bin/python -m unittest discover -s tests -p '*gui.py' -q
+.venv/bin/python scripts/check_network_scripts.py
+.venv/bin/python scripts/check_network.py
+```
+
+회귀 검사는 실제 시험망을 자동 시작하지 않습니다. 별도 실기동 검사는 독립 user/net/mount/PID namespace에서 GUI 저장·망 기동·TCP/UDP echo·설정 불일치 거절·실패 정리·정상 종료를 확인합니다. `cc`, iproute2, iptables 등 검사 도구가 필요합니다. 결과는 `build/`에 기록하며 호스트 기본 망이나 외부 프로젝트는 수정하지 않습니다.

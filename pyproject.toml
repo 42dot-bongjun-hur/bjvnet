@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bjvnet"
+version = "0.1.0"
+description = "Build and test virtual networks on Linux and WSL2"
+requires-python = ">=3.10"
+dependencies = []
+classifiers = ["Operating System :: POSIX :: Linux"]
+
+[project.optional-dependencies]
+gui = ["PySide6-Essentials==6.10.2"]
+
+[project.scripts]
+bjvnet = "bjvnet.__main__:main"
+bjvnet-gui = "app:main"
+
+[tool.setuptools]
+py-modules = ["app", "diagram", "editor", "runner"]
+
+[tool.setuptools.packages.find]
+include = ["bjvnet*"]
+
+[tool.setuptools.package-data]
+bjvnet = ["internal/*.py", "internal/*.sh", "templates/*.json", "templates/*.sh", "templates/*.md"]
