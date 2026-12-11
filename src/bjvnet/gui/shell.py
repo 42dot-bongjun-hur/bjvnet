@@ -14,7 +14,7 @@ import time
 
 import pyte
 from PySide6.QtCore import QEvent, QSocketNotifier, Qt, QTimer, Signal
-from PySide6.QtGui import QFontDatabase, QTextCursor
+from PySide6.QtGui import QColor, QFontDatabase, QPainter, QTextCursor
 from PySide6.QtWidgets import QApplication, QMenu, QPlainTextEdit
 
 from .terminal import prepare_session
@@ -43,6 +43,11 @@ class ShellTerminal(QPlainTextEdit):
         self.paint_timer = QTimer(self)
         self.paint_timer.setSingleShot(True)
         self.paint_timer.timeout.connect(self._render)
+        self.terminal_cursor = QTextCursor(self.document())
+        self.cursor_visible = True
+        self.cursor_timer = QTimer(self)
+        self.cursor_timer.timeout.connect(self._blink_cursor)
+        self.cursor_timer.setInterval(max(100, QApplication.cursorFlashTime() // 2))
         self.setReadOnly(True)
         self.setUndoRedoEnabled(False)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -83,6 +88,8 @@ class ShellTerminal(QPlainTextEdit):
         self.writer.setEnabled(False)
         self.writer.activated.connect(self._flush_input)
         self._resize_shell()
+        if self.hasFocus() and QApplication.cursorFlashTime() > 0:
+            self.cursor_timer.start()
         self.state_changed.emit()
 
     def run_command(self, command, directory, *, result=None):
@@ -148,9 +155,46 @@ class ShellTerminal(QPlainTextEdit):
         lines = history + self.screen.display
         self.setPlainText('\n'.join(lines))
         cursor = QTextCursor(self.document().findBlockByNumber(len(history) + self.screen.cursor.y))
-        cursor.movePosition(QTextCursor.MoveOperation.Right, n=self.screen.cursor.x)
+        line = self.screen.buffer[self.screen.cursor.y]
+        prefix = ''.join(line[column].data for column in range(self.screen.cursor.x))
+        cursor.setPosition(cursor.position() + len(prefix.encode('utf-16-le')) // 2)
+        self.terminal_cursor = QTextCursor(cursor)
         self.setTextCursor(cursor)
         self.ensureCursorVisible()
+        self.cursor_visible = True
+        self.viewport().update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        # QPlainTextEdit hides its caret in read-only mode. Input belongs to the
+        # PTY, so draw the terminal cursor independently of the mouse selection.
+        if self.pid is None or self.screen.cursor.hidden or not self.cursor_visible:
+            return
+        rect = self.cursorRect(self.terminal_cursor)
+        rect.setWidth(self.fontMetrics().horizontalAdvance('M'))
+        painter = QPainter(self.viewport())
+        if self.hasFocus():
+            painter.fillRect(rect, QColor(231, 237, 244, 180))
+        else:
+            painter.setPen(QColor('#a5b4c4'))
+            painter.drawRect(rect.adjusted(0, 0, -1, -1))
+
+    def _blink_cursor(self):
+        self.cursor_visible = not self.cursor_visible
+        self.viewport().update()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.cursor_visible = True
+        if self.pid is not None and QApplication.cursorFlashTime() > 0:
+            self.cursor_timer.start()
+        self.viewport().update()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.cursor_timer.stop()
+        self.cursor_visible = True
+        self.viewport().update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -220,6 +264,7 @@ class ShellTerminal(QPlainTextEdit):
 
     def close_shell(self):
         self.paint_timer.stop()
+        self.cursor_timer.stop()
         if self.writer:
             self.writer.setEnabled(False)
             self.writer.deleteLater()
@@ -247,4 +292,5 @@ class ShellTerminal(QPlainTextEdit):
                 pass
             self.pid = None
         self.at_prompt = False
+        self.viewport().update()
         self.state_changed.emit()
