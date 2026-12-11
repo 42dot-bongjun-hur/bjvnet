@@ -4,6 +4,8 @@
 
 Linux namespace·veth와 QNX/QEMU TAP 네트워크를 구성하는 로컬 GUI 도구입니다. **그린 네트워크를 읽을 수 있는 실행 스크립트로 만들고, TCP/UDP echo로 연결을 확인**합니다. 응용 프로그램과 그 시험 판정은 각 프로젝트에서 관리합니다.
 
+처음 사용한다면 [사용자 가이드: 설치부터 GUI 편집·TCP/UDP echo·종료까지 따라 하기](docs/user-guide.md)를 참고하세요.
+
 ```text
 GUI에서 편집·저장 → network.sh start → 프로그램 실행·echo 확인 → 프로그램 종료 → network.sh stop
 ```
