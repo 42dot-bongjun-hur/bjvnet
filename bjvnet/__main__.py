@@ -31,9 +31,9 @@ def main():
         if args.action == 'init':
             template = PACKAGE / 'templates/network.json' if args.network else TEMPLATE
             if args.with_script:
-                from .network_script import init_project
+                from .network_script import save_project
                 document = load_environment(template) if args.network and not path.exists() else None
-                outputs = init_project(path, document)
+                outputs = save_project(path, document)
                 print('프로젝트 준비 완료:\n' + '\n'.join(map(str, outputs)))
             else:
                 if path.exists():

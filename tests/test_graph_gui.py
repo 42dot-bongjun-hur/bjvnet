@@ -29,7 +29,7 @@ class GraphGuiTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.path = Path(self.temp.name) / 'network.json'
+        self.path = Path(self.temp.name) / 'environment.json'
         save_environment(load_environment(ROOT / 'bjvnet/templates/network.json'), self.path)
         confirmations = patch('app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard)
         confirmations.start()
@@ -191,6 +191,27 @@ class GraphGuiTests(unittest.TestCase):
             choose.assert_called_once()
         self.assertEqual(template.read_bytes(), original)
         self.assertTrue(load_environment(self.path)['nodes'])
+
+    def test_json_only_save_creates_the_three_file_project(self):
+        self.assertTrue(self.window.save())
+        self.assertEqual({item.name for item in self.path.parent.iterdir()},
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+        a, b, pa, pb = self.pair()
+        self.assertTrue(self.window.save())
+        self.assertIn('netns draw-a', self.path.with_name('network.sh').read_text())
+
+    def test_save_as_creates_a_portable_project_and_preserves_the_original(self):
+        self.pair()
+        self.assertTrue(self.window.save())
+        before = {item.name: item.read_bytes() for item in self.path.parent.iterdir()}
+        path = self.path.parent / 'copy/environment.json'
+        with patch('app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
+            self.assertTrue(self.window.save(save_as=True))
+        self.assertEqual(before, {item.name: item.read_bytes() for item in self.path.parent.iterdir() if item.is_file()})
+        self.assertEqual({item.name for item in path.parent.iterdir()},
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+        self.assertEqual(load_environment(path), load_environment(self.path))
+        self.assertNotIn(str(self.path.parent), path.with_name('network.sh').read_text())
 
     def test_export_button_saves_gui_graph_without_starting_a_process(self):
         self.pair()

@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 import re
 import shlex
+import shutil
 import tempfile
 import os
 
 from .config import TEMPLATE, load_environment, save_environment, shell_values, validate_environment
 from .graph import plan_network
 PACKAGE = Path(__file__).resolve().parent
+_PROJECT_MARKER = re.compile(r'^# [^\n]+: project network$', re.MULTILINE)
 
 
 _HEADER = '''#!/usr/bin/env bash
@@ -41,7 +43,7 @@ fi
 case "$target" in __TARGETS__) ;; *) echo '지원하지 않는 플랫폼입니다.' >&2; exit 2 ;; esac
 mkdir -p "$lab"
 echo '*' > "$lab/.gitignore"
-exec 9>"$lab/depth.lock"
+exec 9>"$lab/network.lock"
 flock -n 9 || { echo '다른 시작/종료 작업이 진행 중입니다.' >&2; exit 1; }
 if [[ $action == start && -e $lab/active ]]; then
     echo '이미 시작했거나 정리가 남아 있습니다. 먼저 stop 하세요.' >&2; exit 1
@@ -254,9 +256,23 @@ def export_network_script(document, source, target, destination, *, project=Fals
     source, destination = Path(source).resolve(), Path(destination).resolve()
     if source == destination or destination.suffix != '.sh':
         raise ValueError('환경 JSON과 다른 .sh 파일을 선택하세요')
-    settings, preflight, apply, verify, release = _graph(document) if document['schema_version'] == 2 else _routed_network(document, source, target)
+    unavailable = None
+    if document['schema_version'] == 2:
+        try:
+            settings, preflight, apply, verify, release = _graph(document)
+        except ValueError as exc:
+            if not project:
+                raise
+            unavailable = str(exc)
+            settings = preflight = apply = verify = release = ''
+    else:
+        settings, preflight, apply, verify, release = _routed_network(document, source, target)
     header = _HEADER.replace('/.__STEM__.state', '/' + shlex.quote('.' + destination.stem + '.state'))
     header = header.replace('__DEFAULT_TARGET__', target).replace('__TARGETS__', 'linux' if document['schema_version'] == 2 else 'linux|qnx')
+    if unavailable is not None:
+        header = header.replace('script=$(realpath',
+                                'if [[ $action == start ]]; then\n    printf \'%s\\n\' '
+                                + shlex.quote(unavailable) + ' >&2; exit 1\nfi\nscript=$(realpath', 1)
     relative_project = os.path.relpath(source.parent, destination.parent)
     header += 'project_dir=$(realpath -m -- "$(dirname -- "$script")"/' + shlex.quote(relative_project) + ')\n'
     header += 'root=$project_dir\n'
@@ -292,28 +308,49 @@ fi
     return destination
 
 
-def init_project(path, document=None):
-    """Create the three-file project contract without overwriting project work."""
-    path = Path(path).resolve()
+def save_project(path, document=None, *, overwrite=False):
+    """Save a portable project, preserving guides and restoring files on failure.
+
+    By default existing projects are rejected. GUI saves may replace the JSON
+    and a generated script, but never an unrelated network.sh.
+    """
+    path = Path(path).expanduser().resolve()
     if path.name != 'environment.json':
         raise ValueError('프로젝트 설정 파일 이름은 environment.json입니다')
     script, guide = path.with_name('network.sh'), path.with_name('ENVIRONMENT.md')
-    if script.exists() or guide.exists() or (path.exists() and document is not None):
+    if not overwrite and (script.exists() or guide.exists() or (path.exists() and document is not None)):
         raise FileExistsError('기존 프로젝트 파일은 덮어쓰지 않습니다. GUI의 파일 열기로 기존 environment.json을 여세요')
+    if script.is_symlink() or (script.exists() and not _PROJECT_MARKER.search(script.read_text()[:200])):
+        raise FileExistsError('기존 network.sh는 bjVNet 생성물이 아닙니다. 다른 폴더에 프로젝트를 저장하세요')
     document = document if document is not None else load_environment(path if path.exists() else TEMPLATE)
     validate_environment(document)
     path.parent.mkdir(parents=True, exist_ok=True)
-    created = []
-    try:
-        if not path.exists():
-            save_environment(document, path)
-            created.append(path)
-        export_network_script(document, path, 'linux', script, project=True)
-        created.append(script)
-        _write(guide, (PACKAGE / 'templates/ENVIRONMENT.md').read_text(), 0o644)
-        created.append(guide)
-    except BaseException:
-        for item in reversed(created):
-            item.unlink(missing_ok=True)
-        raise
+    with tempfile.TemporaryDirectory(prefix='.bjvnet-', dir=path.parent) as folder:
+        pending = Path(folder)
+        # All project paths are relative to this same three-file directory.
+        # Render before replacing anything, including for incomplete graphs.
+        save_environment(document, pending / path.name)
+        export_network_script(document, pending / path.name, 'linux', pending / script.name, project=True)
+        outputs = ([path] if overwrite or not path.exists() else []) + [script]
+        if not guide.exists():
+            _write(pending / guide.name, (PACKAGE / 'templates/ENVIRONMENT.md').read_text(), 0o644)
+            outputs.append(guide)
+        backups = pending / 'backups'
+        backups.mkdir()
+        for item in outputs:
+            if item.exists():
+                shutil.copy2(item, backups / item.name)
+        replaced = []
+        try:
+            for item in outputs:
+                os.replace(pending / item.name, item)
+                replaced.append(item)
+        except BaseException:
+            for item in reversed(replaced):
+                backup = backups / item.name
+                if backup.exists():
+                    os.replace(backup, item)
+                else:
+                    item.unlink(missing_ok=True)
+            raise
     return [path, script, guide]

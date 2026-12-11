@@ -6,7 +6,6 @@ import json
 from datetime import datetime
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -23,14 +22,13 @@ from PySide6.QtWidgets import (
 
 from diagram import (BLUE, SIDES, BendHandle, ConnectionItem, NamespaceBox, TopologyItem,
                      TopologyView, adapt_manual_route, connection_point, move_route_segment, route_connection)
-from bjvnet.config import TEMPLATE, load_environment, save_environment
+from bjvnet.config import TEMPLATE, load_environment
 from bjvnet.model import build_snapshot
 from editor import EnvironmentEditor, NetworkItemEditor
 from bjvnet.runtime import validate_execution
-from bjvnet.network_script import export_network_script, init_project
+from bjvnet.network_script import export_network_script, save_project
 from runner import EnvironmentRunner
 
-PROJECT_MARKER = re.compile(r'^# [^\n]+: project network$', re.MULTILINE)
 ROOT = Path(__file__).resolve().parent
 DEFAULT_ENVIRONMENT = ROOT / "examples/golden/environment.json"
 if not DEFAULT_ENVIRONMENT.is_file():
@@ -363,9 +361,10 @@ class MainWindow(QMainWindow):
         if self.snapshot is None:
             return False
         path = self.snapshot['root']
-        if Path(path) in (TEMPLATE, ROOT / 'bjvnet/templates/network.json'):
+        if Path(path) in (TEMPLATE, ROOT / 'bjvnet/templates/network.json') or Path(path).name != 'environment.json':
             save_as = True
-            path = str(Path.cwd() / ('network.json' if self.snapshot['document']['schema_version'] == 2 else 'environment.json'))
+            path = str(Path.cwd() / 'environment.json' if Path(path).parent == TEMPLATE.parent
+                       else Path(path).with_name('environment.json'))
         if save_as:
             path, _ = QFileDialog.getSaveFileName(self, '환경 정의 저장', path, '환경 정의 (*.json)')
             if not path:
@@ -383,11 +382,7 @@ class MainWindow(QMainWindow):
                     'attachments': [{'a': key[0], 'b': key[1], 'sides': list(value)} for key, value in layout['attachments'].items()],
                     'manual_routes': [{'a': key[0], 'b': key[1], 'route': json.loads(json.dumps(value))} for key, value in layout['manual_routes'].items()]}
         try:
-            save_environment(document, path)
-            project_script = Path(path).with_name('network.sh')
-            managed_project = Path(path).name == 'environment.json' and project_script.is_file() and PROJECT_MARKER.search(project_script.read_text()[:200]) is not None
-            if managed_project:
-                export_network_script(document, path, 'linux', project_script, project=True)
+            save_project(path, document, overwrite=True)
             new_root = str(Path(path).resolve())
             for (root, target), value in list(self.layouts.items()):
                 if root == old_root:
@@ -400,7 +395,7 @@ class MainWindow(QMainWindow):
             return False
         self.dirty = False
         self.setWindowModified(False)
-        self.statusBar().showMessage(f'프로젝트 설정과 network.sh 저장됨: {path}' if managed_project else f'환경 정의 저장됨: {path}')
+        self.statusBar().showMessage(f'프로젝트 설정과 network.sh 저장됨: {path}')
         self.runtime_changed()
         return True
 
@@ -500,7 +495,8 @@ class MainWindow(QMainWindow):
             path += '.sh'
         try:
             destination = Path(path).resolve()
-            managed_project = destination == Path(self.snapshot['root']).with_name('network.sh') and destination.is_file() and PROJECT_MARKER.search(destination.read_text()[:200]) is not None
+            managed_project = (Path(self.snapshot['root']).name == 'environment.json'
+                               and destination == Path(self.snapshot['root']).with_name('network.sh'))
             script = export_network_script(self.snapshot['document'], self.snapshot['root'], self.target, path, project=managed_project)
             import shlex
             command = shlex.quote(str(script))
@@ -525,7 +521,7 @@ class MainWindow(QMainWindow):
         if not folder:
             return
         try:
-            outputs = init_project(Path(folder) / 'environment.json', deepcopy(self.snapshot['document']))
+            outputs = save_project(Path(folder) / 'environment.json', deepcopy(self.snapshot['document']))
             self.root_input.setText(str(outputs[0]))
             self.dirty = False
             self.reload()

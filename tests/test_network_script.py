@@ -4,9 +4,10 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from bjvnet.config import load_environment
-from bjvnet.network_script import export_network_script, guest_network, init_project
+from bjvnet.network_script import export_network_script, guest_network, save_project
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -95,7 +96,7 @@ class NetworkScriptTests(unittest.TestCase):
 
     def test_default_project_and_cli_have_no_application_contract(self):
         path = self.folder / 'network/environment.json'
-        init_project(path)
+        save_project(path)
         document = load_environment(path)
         self.assertEqual(set(document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout'})
         import sys
@@ -106,7 +107,7 @@ class NetworkScriptTests(unittest.TestCase):
 
     def test_project_is_three_files_with_a_single_editable_definition(self):
         path = self.folder / 'project/environment.json'
-        outputs = init_project(path)
+        outputs = save_project(path)
         self.assertEqual({item.name for item in outputs}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
         self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
         text = path.with_name('network.sh').read_text()
@@ -115,7 +116,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertNotIn(str(path.parent), text)
         before = {item.name: item.read_bytes() for item in outputs}
         with self.assertRaises(FileExistsError):
-            init_project(path)
+            save_project(path)
         self.assertEqual(before, {item.name: item.read_bytes() for item in outputs})
 
     def test_all_examples_follow_the_same_project_contract(self):
@@ -125,9 +126,74 @@ class NetworkScriptTests(unittest.TestCase):
                 path = self.folder / example / 'environment.json'
                 path.parent.mkdir()
                 path.write_bytes((source / 'environment.json').read_bytes())
-                init_project(path)
+                save_project(path)
                 for name in ('environment.json', 'network.sh', 'ENVIRONMENT.md'):
                     self.assertEqual((path.parent / name).read_bytes(), (source / name).read_bytes(), name)
+
+    def test_save_updates_generated_script_and_preserves_project_guide(self):
+        path = self.folder / 'project/environment.json'
+        save_project(path)
+        guide = path.with_name('ENVIRONMENT.md')
+        guide.write_text('Project-specific instructions\n')
+        document = load_environment(path)
+        document['ports']['left-port']['name'] = 'edited-port'
+        save_project(path, document, overwrite=True)
+        self.assertEqual(load_environment(path), document)
+        self.assertIn('name edited-port', path.with_name('network.sh').read_text())
+        self.assertEqual(guide.read_text(), 'Project-specific instructions\n')
+
+    def test_save_preserves_unmanaged_scripts_and_json_on_conflict(self):
+        path = self.folder / 'project/environment.json'
+        save_project(path)
+        script = path.with_name('network.sh')
+        script.write_text('#!/bin/bash\necho user-managed\n')
+        before = {item.name: item.read_bytes() for item in path.parent.iterdir()}
+        document = load_environment(path)
+        document['name'] = 'unsaved change'
+        with self.assertRaisesRegex(FileExistsError, '생성물이 아닙니다'):
+            save_project(path, document, overwrite=True)
+        self.assertEqual(before, {item.name: item.read_bytes() for item in path.parent.iterdir()})
+
+    def test_save_restores_all_files_when_publishing_fails(self):
+        replace = os.replace
+        for existing in (False, True):
+            for failed_name in ('environment.json', 'network.sh', 'ENVIRONMENT.md'):
+                with self.subTest(existing=existing, failed_name=failed_name):
+                    folder = self.folder / (str(existing) + failed_name)
+                    path = folder / 'environment.json'
+                    folder.mkdir()
+                    if existing:
+                        save_project(path)
+                        path.with_name('ENVIRONMENT.md').unlink()
+                    before = {item.name: (item.read_bytes(), item.stat().st_mode) for item in folder.iterdir()}
+                    document = load_environment(ROOT / 'examples/golden/environment.json')
+                    document['name'] = 'changed project'
+                    def fail(source, destination):
+                        if Path(destination) == folder / failed_name:
+                            raise OSError('injected publish failure')
+                        return replace(source, destination)
+                    with patch('bjvnet.network_script.os.replace', side_effect=fail):
+                        with self.assertRaisesRegex(OSError, 'injected publish failure'):
+                            save_project(path, document, overwrite=True)
+                    self.assertEqual(before, {item.name: (item.read_bytes(), item.stat().st_mode) for item in folder.iterdir()})
+
+    def test_drafts_save_but_start_is_rejected_before_privilege_or_state(self):
+        for empty in (False, True):
+            with self.subTest(empty=empty):
+                document = load_environment(ROOT / 'bjvnet/templates/network.json' if empty
+                                            else ROOT / 'examples/golden/environment.json')
+                document['links'] = {}
+                path = self.folder / str(empty) / 'environment.json'
+                save_project(path, document)
+                script = path.with_name('network.sh')
+                subprocess.run(['bash', '-n', str(script)], check=True)
+                result = subprocess.run(['bash', str(script), 'start'], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('노드' if empty else '연결되지 않은', result.stderr)
+                self.assertNotIn('sudo', result.stderr)
+                self.assertNotIn('NETWORK_READY', result.stdout)
+                self.assertEqual({item.name for item in path.parent.iterdir()},
+                                 {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
 
 
 if __name__ == '__main__':

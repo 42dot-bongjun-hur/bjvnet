@@ -604,7 +604,7 @@ class NativeTests(unittest.TestCase):
             self.window.reload()
         self.assertTrue(self.window.dirty)
         self.assertEqual(self.window.panels['windows'].pos(), QPointF(100, 100))
-        path = self.root / 'other.json'
+        path = self.root / 'other/environment.json'
         with patch('app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
             self.assertTrue(self.window.save(save_as=True))
         self.assertEqual(before, (self.root / ENV).read_bytes())

@@ -2,6 +2,8 @@
 
 배포 단위는 `environment.json`, `network.sh`, `ENVIRONMENT.md` 세 파일이다. GUI 저장 시 JSON과 생성 스크립트를 갱신한다. 생성물은 직접 편집하지 않는다. 실행에는 Bash·iproute2·flock·Python 3, 라우팅/NAT에는 iptables가 필요하다.
 
+JSON만 있는 폴더나 새 폴더에 저장하면 스크립트와 가이드도 생성한다. 기존 가이드는 보존한다. bjVNet 생성 표시가 없는 `network.sh`와 충돌하면 JSON을 포함해 저장하지 않는다. 저장 오류가 나면 이미 교체한 파일을 복구한다.
+
 `network.sh start linux|qnx`와 `stop`을 제공한다. v2는 Linux만 지원한다. 앱·VM을 자동 실행하지 않는다. `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인이며 통신 성공과 구분한다. echo는 별도 진단 프로그램이다.
 
 ## v2: 자유 Linux 그래프
@@ -25,7 +27,7 @@
 }
 ```
 
-노드는 `namespace` 또는 기존 기본 공간을 의미하는 `host`이다. host의 namespace는 빈 문자열이다. 포트는 선언한 노드와 IPv4/prefix 목록을 참조한다. veth 포트는 peer 하나와 연결한다. 같은 namespace의 포트 이름과 주소 중복을 거절한다. 실행하려면 모든 포트가 연결되어 있어야 한다. 빈 그래프는 편집·저장할 수 있다.
+노드는 `namespace` 또는 기존 기본 공간을 의미하는 `host`이다. host의 namespace는 빈 문자열이다. 포트는 선언한 노드와 IPv4/prefix 목록을 참조한다. veth 포트는 peer 하나와 연결한다. 같은 namespace의 포트 이름과 주소 중복을 거절한다. 실행하려면 모든 포트가 연결되어 있어야 한다. 빈 그래프와 연결 중인 그래프도 세 파일로 저장할 수 있으며, 이때 생성한 스크립트는 시작 시 미완성 이유를 표시하고 관리자 인증·망 변경 전에 종료한다.
 
 ## v1: Linux/QNX 상·하위 구성
 

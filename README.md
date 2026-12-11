@@ -41,7 +41,7 @@ my-project/
 └── ENVIRONMENT.md     # 프로젝트 적용 가이드
 ```
 
-JSON을 편집·저장하면 스크립트도 갱신됩니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash입니다. GUI 설치 없이 터미널에서 실행합니다.
+JSON을 편집·저장하면 스크립트도 갱신됩니다. JSON만 있는 폴더에 저장하거나 다른 폴더에 `environment.json`으로 저장해도 세 파일을 준비합니다. 기존 프로젝트 가이드는 보존하며, 직접 작성한 `network.sh`가 있으면 다른 폴더에 저장하도록 안내합니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash입니다. GUI 설치 없이 터미널에서 실행합니다.
 
 ```sh
 ./network.sh start linux

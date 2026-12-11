@@ -27,7 +27,7 @@ fi
 case "$target" in linux) ;; *) echo '지원하지 않는 플랫폼입니다.' >&2; exit 2 ;; esac
 mkdir -p "$lab"
 echo '*' > "$lab/.gitignore"
-exec 9>"$lab/depth.lock"
+exec 9>"$lab/network.lock"
 flock -n 9 || { echo '다른 시작/종료 작업이 진행 중입니다.' >&2; exit 1; }
 if [[ $action == start && -e $lab/active ]]; then
     echo '이미 시작했거나 정리가 남아 있습니다. 먼저 stop 하세요.' >&2; exit 1
