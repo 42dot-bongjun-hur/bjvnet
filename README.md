@@ -46,16 +46,19 @@ echo C 소스는 Linux/QNX 공용이며, Linux에서 빌드·통신을 검증했
 
 ## 프로젝트에서 사용
 
-GUI의 **프로젝트 예제 만들기…**로 폴더를 선택하면 세 파일이 생깁니다.
+GUI의 **프로젝트 예제 만들기…**로 폴더를 선택하면 프로젝트 파일과 보조 폴더가 생깁니다.
 
 ```text
 my-project/
 ├── environment.json   # 사용자 설정: GUI에서 수정
 ├── network.sh         # 자동 생성: 직접 수정하지 않음
-└── ENVIRONMENT.md     # 프로젝트 적용 가이드
+├── ENVIRONMENT.md     # 프로젝트 적용 가이드
+└── network-support/   # 자동 생성: 설정 검사·필요한 QNX 보조 파일
 ```
 
-JSON을 편집·저장하면 스크립트도 갱신됩니다. JSON만 있는 폴더에 저장하거나 다른 폴더에 `environment.json`으로 저장해도 세 파일을 준비합니다. 기존 프로젝트 가이드는 보존하며, 직접 작성한 `network.sh`가 있으면 다른 폴더에 저장하도록 안내합니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash입니다. GUI 설치 없이 터미널에서 실행합니다.
+JSON을 편집·저장하면 스크립트와 보조 파일도 갱신됩니다. JSON만 있는 폴더에 저장하거나 다른 폴더에 `environment.json`으로 저장해도 전체 구성을 준비합니다. 기존 프로젝트 가이드와 직접 작성한 파일은 보존합니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash와 실제 Python·셸 보조 파일입니다. 프로젝트 폴더를 함께 복사하면 GUI 설치 없이 터미널에서 실행합니다.
+
+`network-support/check.py`는 설정 변경과 호스트 주소 충돌을 검사합니다. Linux/QNX 구성에는 `qnx_vm.py`와 지원하는 NIC의 `guest-network.sh`도 생성합니다. 시작 전에 보조 파일 누락·변경을 확인하며, 실행 당시 스크립트와 보조 파일을 상태 폴더에 보관하므로 재저장 후에도 기존 망을 종료할 수 있습니다. 별도 스크립트 내보내기는 `<스크립트 이름>-support/`를 함께 생성합니다.
 
 ```sh
 ./network.sh start linux
@@ -77,7 +80,7 @@ JSON을 편집·저장하면 스크립트도 갱신됩니다. JSON만 있는 폴
 | [Linux veth 예제](examples/linux-veth/README.md) | 자유 Linux 그래프: 두 namespace·veth | TCP/UDP echo |
 | [Linux/QNX 라우팅 예제](examples/linux-qnx-routed/README.md) | Linux veth / QNX TAP, 상·하위 링크·라우팅·NAT | Linux 상·하위 echo 검증, QNX 게스트는 별도 실행 |
 
-각 예제 폴더에 통신 확인용 `echo.c`와 실행 방법을 함께 넣었습니다. echo 서버는 받은 데이터를 그대로 돌려주고 클라이언트는 원문과 비교합니다. GUI가 생성하는 세 파일에는 echo 소스가 포함되지 않으며, 필요하면 예제에서 가져와 별도로 빌드·실행합니다.
+각 예제 폴더에 통신 확인용 `echo.c`와 실행 방법을 함께 넣었습니다. echo 서버는 받은 데이터를 그대로 돌려주고 클라이언트는 원문과 비교합니다. GUI가 생성하는 프로젝트에는 echo 소스가 포함되지 않으며, 필요하면 예제에서 가져와 별도로 빌드·실행합니다.
 
 `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인 결과입니다. `ECHO_OK`는 별도 프로그램으로 송수신한 바이트가 일치했다는 결과입니다. 생성 스크립트와 GUI의 네트워크 실행은 앱·echo 서버·VM을 자동 시작하지 않습니다.
 

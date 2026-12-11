@@ -108,9 +108,19 @@ def inside(output, outer):
         inventory = query(window)
         assert all(value['state'] == 'missing' for value in inventory.values() if value.get('expected_kind'))
         assert not (folder / 'build/bjvnet').exists()
+        support = script.with_name(script.stem + '-support')
+        checker = support / 'check.py'
+        checker.rename(support / 'missing-check.py')
+        missing = run('bash', str(script), 'start', check=False)
+        assert missing.returncode != 0 and '보조 파일' in missing.stderr
+        assert not state.exists()
+        clean()
+        (support / 'missing-check.py').rename(checker)
         original_source = source.read_bytes()
         started = run('bash', str(script), 'start')
         assert 'NETWORK_READY' in started.stdout
+        for helper in support.iterdir():
+            assert (state / 'support' / helper.name).read_bytes() == helper.read_bytes()
         inventory = query(window)
         for value in inventory.values():
             if value.get('expected_kind'):
@@ -187,9 +197,21 @@ def inside(output, outer):
             assert document['network']['qnx']['down']['tap'] in arguments
             assert '-netdev' in arguments and '-kernel' in arguments
             assert not (state / 'vm.pid').exists()
+            # Re-saving a different guest setup cannot change the running bundle's copy.
+            from bjvnet.network_script import export_network_script
+            saved_guest = (state / 'support/guest-network.sh').read_bytes()
+            edited = json.loads(json.dumps(document))
+            edited['network']['qnx']['up']['nic'] = 'edited-guest'
+            export_network_script(edited, source, target, script)
+            assert (support / 'guest-network.sh').read_bytes() != saved_guest
+            assert (state / 'support/guest-network.sh').read_bytes() == saved_guest
+        # Current bundle loss must not strand resources owned by its frozen definition.
         source.write_text('{bad JSON')
+        missing_support = support.with_name(support.name + '-temporarily-missing')
+        support.rename(missing_support)
         run('bash', str(script), 'stop')
         run('bash', str(script), 'stop')
+        missing_support.rename(support)
         source.write_bytes(original_source)
         inventory = query(window)
         assert all(value['state'] == 'missing' for value in inventory.values() if value.get('expected_kind'))
@@ -224,9 +246,12 @@ def inside(output, outer):
         assert 'BJVNET_LAB' not in rules
         report['cases'].append({'definition': kind, 'target': target, 'observed': observed,
                                 'network_did_not_start_apps': True, 'echo': 'passed' if target == 'linux' else 'not_run',
+                                'missing_support_rejected': True, 'frozen_support_matches': True,
+                                'resaved_guest_keeps_running_copy': 'passed' if target == 'qnx' else 'not_run',
+                                'stop_without_current_support': True,
                                 'configuration_observation_without_controller': True, 'cleanup': True})
 
-    # Consumer experience: three files, GUI edits, relocation, both platforms.
+    # Consumer experience: complete bundle, GUI edits, relocation, both platforms.
     from PySide6.QtCore import QTimer
     from bjvnet.gui.editor import EnvironmentEditor
     consumer = output / 'consumer-project'
@@ -235,7 +260,7 @@ def inside(output, outer):
     application.processEvents()
     with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(consumer)):
         window.project_button.click()
-    assert {path.name for path in consumer.iterdir()} == {'environment.json', 'network.sh', 'ENVIRONMENT.md'}
+    assert {path.name for path in consumer.iterdir()} == {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'}
     errors = []
     def edit_project():
         dialog = application.activeModalWidget()

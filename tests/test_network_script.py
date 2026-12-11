@@ -52,7 +52,7 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertNotIn('LAB_BINARY', text)
         self.assertNotIn('--bind-ip', text)
 
-    def test_qnx_configuration_and_helper_are_readable_in_one_script(self):
+    def test_qnx_export_includes_readable_support_files(self):
         source = ROOT / 'examples/linux-qnx-routed/environment.json'
         document = load_environment(source)
         document['execution']['qnx'].update(cpus=3, memory_mb=768, kernel='missing/ifs.bin', disk='missing/disk.vmdk')
@@ -63,9 +63,12 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertIn('-m\n    768', text)
         self.assertIn('"$project_dir"/missing/ifs.bin', text)
         self.assertIn('custom-net1', text)
-        helper = self.path.with_name(self.path.stem + '-qemu.py')
-        self.assertFalse(helper.exists())
-        self.assertIn((ROOT / 'src/bjvnet/internal/qnx_vm.py').read_text(), text)
+        support = self.path.with_name(self.path.stem + '-support')
+        self.assertEqual((support / 'qnx_vm.py').read_text(),
+                         (ROOT / 'src/bjvnet/internal/qnx_vm.py').read_text())
+        self.assertEqual((support / 'guest-network.sh').read_text(), guest_network(document))
+        self.assertNotIn('import ctypes', text)
+        self.assertNotIn("<<'BJVNET_QNX_TAP_HELPER'", text)
         self.assertIn('linux|qnx', text)
         self.assertIn('printf \'%q \' sudo -- "${qemu_command[@]}"', text)
         self.assertNotIn('exec "${qemu_command[@]}"', text)
@@ -105,19 +108,19 @@ class NetworkScriptTests(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
 
-    def test_project_is_three_files_with_a_single_editable_definition(self):
+    def test_project_includes_support_with_a_single_editable_definition(self):
         path = self.folder / 'project/environment.json'
         outputs = save_project(path)
-        self.assertEqual({item.name for item in outputs}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
-        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+        self.assertEqual({item.name for item in outputs}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
+        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
         text = path.with_name('network.sh').read_text()
         self.assertIn('# bjvnet: project network', text)
-        self.assertIn('BJVNET_CONFIG_CHECK', text)
+        self.assertIn('"$support_dir/check.py" configuration', text)
         self.assertNotIn(str(path.parent), text)
-        before = {item.name: item.read_bytes() for item in outputs}
+        before = {str(item.relative_to(path.parent)): item.read_bytes() for item in path.parent.rglob('*') if item.is_file()}
         with self.assertRaises(FileExistsError):
             save_project(path)
-        self.assertEqual(before, {item.name: item.read_bytes() for item in outputs})
+        self.assertEqual(before, {str(item.relative_to(path.parent)): item.read_bytes() for item in path.parent.rglob('*') if item.is_file()})
 
     def test_all_examples_follow_the_same_project_contract(self):
         for example in ('linux-veth', 'linux-qnx-routed'):
@@ -129,6 +132,8 @@ class NetworkScriptTests(unittest.TestCase):
                 save_project(path)
                 for name in ('environment.json', 'network.sh', 'ENVIRONMENT.md'):
                     self.assertEqual((path.parent / name).read_bytes(), (source / name).read_bytes(), name)
+                for item in (source / 'network-support').iterdir():
+                    self.assertEqual((path.parent / 'network-support' / item.name).read_bytes(), item.read_bytes())
 
     def test_save_updates_generated_script_and_preserves_project_guide(self):
         path = self.folder / 'project/environment.json'
@@ -147,12 +152,12 @@ class NetworkScriptTests(unittest.TestCase):
         save_project(path)
         script = path.with_name('network.sh')
         script.write_text('#!/bin/bash\necho user-managed\n')
-        before = {item.name: item.read_bytes() for item in path.parent.iterdir()}
+        before = {str(item.relative_to(path.parent)): item.read_bytes() for item in path.parent.rglob('*') if item.is_file()}
         document = load_environment(path)
         document['name'] = 'unsaved change'
         with self.assertRaisesRegex(FileExistsError, '생성물이 아닙니다'):
             save_project(path, document, overwrite=True)
-        self.assertEqual(before, {item.name: item.read_bytes() for item in path.parent.iterdir()})
+        self.assertEqual(before, {str(item.relative_to(path.parent)): item.read_bytes() for item in path.parent.rglob('*') if item.is_file()})
 
     def test_save_restores_all_files_when_publishing_fails(self):
         replace = os.replace
@@ -165,7 +170,8 @@ class NetworkScriptTests(unittest.TestCase):
                     if existing:
                         save_project(path)
                         path.with_name('ENVIRONMENT.md').unlink()
-                    before = {item.name: (item.read_bytes(), item.stat().st_mode) for item in folder.iterdir()}
+                    before = {str(item.relative_to(folder)): (item.read_bytes(), item.stat().st_mode)
+                              for item in folder.rglob('*') if item.is_file()}
                     document = load_environment(ROOT / 'examples/linux-veth/environment.json')
                     document['name'] = 'changed project'
                     def fail(source, destination):
@@ -175,7 +181,8 @@ class NetworkScriptTests(unittest.TestCase):
                     with patch('bjvnet.network_script.os.replace', side_effect=fail):
                         with self.assertRaisesRegex(OSError, 'injected publish failure'):
                             save_project(path, document, overwrite=True)
-                    self.assertEqual(before, {item.name: (item.read_bytes(), item.stat().st_mode) for item in folder.iterdir()})
+                    self.assertEqual(before, {str(item.relative_to(folder)): (item.read_bytes(), item.stat().st_mode)
+                                              for item in folder.rglob('*') if item.is_file()})
 
     def test_drafts_save_but_start_is_rejected_before_privilege_or_state(self):
         for empty in (False, True):
@@ -193,7 +200,124 @@ class NetworkScriptTests(unittest.TestCase):
                 self.assertNotIn('sudo', result.stderr)
                 self.assertNotIn('NETWORK_READY', result.stdout)
                 self.assertEqual({item.name for item in path.parent.iterdir()},
-                                 {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+                                 {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
+
+    def test_support_is_checked_before_privilege_or_network_commands(self):
+        path = self.folder / 'project/environment.json'
+        document = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
+        save_project(path, document)
+        tools = self.folder / 'tools'
+        tools.mkdir()
+        for name in ('ip', 'sudo'):
+            tool = tools / name
+            tool.write_text('#!/bin/sh\necho UNEXPECTED_COMMAND >&2\nexit 99\n')
+            tool.chmod(0o755)
+        for name in ('check.py', 'qnx_vm.py', 'guest-network.sh', '.bjvnet-generated'):
+            helper = path.parent / 'network-support' / name
+            original = helper.read_bytes()
+            for modified in (False, True):
+                if modified:
+                    helper.write_bytes(original + b'\n# edited\n')
+                else:
+                    helper.unlink()
+                result = subprocess.run(['bash', str(path.with_name('network.sh')), 'start'],
+                                        env={**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH']},
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn('보조 파일', result.stderr)
+                self.assertNotIn('UNEXPECTED_COMMAND', result.stderr)
+                self.assertFalse(path.with_name('.network.state').exists())
+                helper.write_bytes(original)
+
+    def test_saves_preserve_unmanaged_support_and_remove_obsolete_generated_files(self):
+        path = self.folder / 'project/environment.json'
+        path.parent.mkdir()
+        support = path.parent / 'network-support'
+        support.mkdir()
+        user = support / 'qnx_vm.py'
+        user.write_text('user code\n')
+        with self.assertRaisesRegex(FileExistsError, '생성물이 아닙니다'):
+            save_project(path)
+        self.assertEqual(user.read_text(), 'user code\n')
+        self.assertFalse(path.exists())
+        user.unlink()
+        support.rmdir()
+        qnx = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
+        save_project(path, qnx)
+        user = support / 'notes.txt'
+        user.write_text('keep this file\n')
+        qnx['network']['qnx']['up']['model'] = 'e1000'
+        save_project(path, qnx, overwrite=True)
+        self.assertFalse((support / 'guest-network.sh').exists())
+        self.assertTrue((support / 'qnx_vm.py').exists())
+        linux = load_environment(ROOT / 'examples/linux-veth/environment.json')
+        save_project(path, linux, overwrite=True)
+        self.assertFalse((support / 'qnx_vm.py').exists())
+        self.assertEqual(user.read_text(), 'keep this file\n')
+        self.assertTrue((support / 'check.py').is_file())
+
+    def test_support_symlinks_are_not_followed(self):
+        path = self.folder / 'project/environment.json'
+        save_project(path)
+        helper = path.parent / 'network-support/check.py'
+        other = self.folder / 'other.py'
+        other.write_text('unmanaged\n')
+        helper.unlink()
+        helper.symlink_to(other)
+        with self.assertRaises(FileExistsError):
+            save_project(path, overwrite=True)
+        self.assertEqual(other.read_text(), 'unmanaged\n')
+        self.assertTrue(helper.is_symlink())
+
+    def test_every_support_publication_failure_restores_the_whole_bundle(self):
+        qnx = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
+        linux = load_environment(ROOT / 'examples/linux-veth/environment.json')
+        for existing in (False, True):
+            for failed_name in ('check.py', 'qnx_vm.py', 'guest-network.sh', '.bjvnet-generated'):
+                folder = self.folder / (str(existing) + failed_name)
+                path = folder / 'environment.json'
+                folder.mkdir()
+                if existing:
+                    save_project(path, linux)
+                before = {str(item.relative_to(folder)): (item.read_bytes(), item.stat().st_mode)
+                          for item in folder.rglob('*') if item.is_file()}
+                replace = os.replace
+                def fail(source, destination):
+                    if Path(destination) == folder / 'network-support' / failed_name:
+                        raise OSError('injected support publish failure')
+                    return replace(source, destination)
+                with patch('bjvnet.network_script.os.replace', side_effect=fail):
+                    with self.assertRaisesRegex(OSError, 'support publish failure'):
+                        save_project(path, qnx, overwrite=True)
+                self.assertEqual(before, {str(item.relative_to(folder)): (item.read_bytes(), item.stat().st_mode)
+                                         for item in folder.rglob('*') if item.is_file()})
+                self.assertEqual((folder / 'network-support').exists(), existing)
+
+    def test_host_overlap_check_remains_active_with_python_optimization(self):
+        import sys
+        helper = ROOT / 'src/bjvnet/internal/check.py'
+        for existing, code in (('198.18.0.1/30\n', 1), ('192.0.2.1/24\n', 0)):
+            result = subprocess.run([sys.executable, '-O', str(helper), 'host-address', '198.18.0.2/30'],
+                                    input=existing, text=True, capture_output=True)
+            self.assertEqual(result.returncode, code, result.stderr)
+
+    def test_failed_obsolete_file_removal_restores_the_previous_qnx_bundle(self):
+        path = self.folder / 'project/environment.json'
+        qnx = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
+        save_project(path, qnx)
+        before = {str(item.relative_to(path.parent)): item.read_bytes()
+                  for item in path.parent.rglob('*') if item.is_file()}
+        unlink = Path.unlink
+        def fail(item, *args, **kwargs):
+            if item == path.parent / 'network-support/guest-network.sh':
+                raise OSError('injected obsolete removal failure')
+            return unlink(item, *args, **kwargs)
+        with patch.object(Path, 'unlink', fail):
+            with self.assertRaisesRegex(OSError, 'obsolete removal failure'):
+                save_project(path, load_environment(ROOT / 'examples/linux-veth/environment.json'), overwrite=True)
+        self.assertEqual(before, {str(item.relative_to(path.parent)): item.read_bytes()
+                                  for item in path.parent.rglob('*') if item.is_file()})
+
 
 
 if __name__ == '__main__':

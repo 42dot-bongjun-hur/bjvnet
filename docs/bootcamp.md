@@ -108,7 +108,9 @@ ls build/first-network
 
 [![ls 명령으로 ENVIRONMENT.md, environment.json, network.sh 세 파일을 확인한 터미널](images/bootcamp/project-files.png)](images/bootcamp/project-files.png)
 
-**확인:** `environment.json`, `network.sh`, `ENVIRONMENT.md`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트도 갱신됩니다. 생성된 `network.sh`는 직접 편집하지 않습니다.
+위 캡처는 보조 폴더 도입 전에 기본 파일을 확인한 화면입니다. 현재는 실행에 필요한 `network-support/`도 함께 생성됩니다.
+
+**확인:** `environment.json`, `network.sh`, `ENVIRONMENT.md`, `network-support/`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트와 보조 파일도 갱신됩니다. 생성 파일은 직접 편집하지 않습니다. 다른 위치로 옮길 때는 보조 폴더도 함께 복사합니다.
 
 | 노드 | namespace | 인터페이스 | IPv4/prefix |
 |---|---|---|---|
@@ -200,7 +202,7 @@ Node A가 보낸 바이트를 Node B가 TCP와 UDP로 그대로 돌려줬다는 
 
 | 확인한 것 | 이번 실습의 근거 |
 |---|---|
-| 파일 구성 | GUI 다시 읽기, 저장된 세 파일 |
+| 파일 구성 | GUI 다시 읽기, 기본 파일과 보조 폴더 |
 | 현재 네트워크 구성 | `NETWORK_READY`, 현재 `ip` 조회와 GUI 관측 |
 | 실제 TCP/UDP 통신 | 현재 서버를 대상으로 실행한 클라이언트의 `ECHO_OK` |
 
@@ -237,6 +239,7 @@ Windows CMD로 돌아오면 창을 닫습니다. 실습 파일은 다음 실행�
 | 경로나 `.venv`를 찾지 못함 | 두 터미널이 같은 배포판과 실제 저장소 경로를 사용하는지 확인합니다. 기존 설치 위치가 다르면 `cd` 경로를 바꿉니다. |
 | GUI가 열리지 않음 | WSL2/WSLg 준비와 설치 오류를 확인합니다. [환경 준비](user-guide.md#1-linux-실행-환경-준비하기)를 참고합니다. |
 | `cc`를 찾지 못함 | Ubuntu의 `build-essential` 설치를 확인합니다. |
+| 필수 보조 파일이 없거나 변경됐다고 나옴 | `network-support/`를 함께 복사했는지 확인합니다. GUI에서 JSON을 열고 다시 저장해 보조 파일을 갱신합니다. |
 | GUI 상태 조회에 관리자 인증이 안 됨 | 실행 로그에 출력된 `pkttyagent --process ...` 명령이 있다면, 같은 배포판의 추가 터미널에서 그대로 실행하고 GUI에서 다시 조회합니다. 비밀번호는 그 터미널에 입력하고 인증 agent를 유지합니다. 명령이 없다면 진행자와 polkit 준비를 확인합니다. 터미널의 `sudo ip` 조회 결과는 별도로 확인할 수 있습니다. |
 | `기존 namespace` 또는 `이미 시작` | 기존 망을 만든 프로젝트와 진행자를 확인합니다. 해당 프로젝트의 `network.sh stop`으로 정리하며 다른 자원을 임의로 삭제하지 않습니다. |
 | echo가 실패함 | 터미널 B의 `ECHO_READY`, 현재 주소, 목적지 `198.18.0.2`와 포트 `7000`을 확인합니다. |

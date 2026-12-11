@@ -30,14 +30,14 @@ set -euo pipefail
 action=${1:-start}
 target=${2:-linux}
 case "$action" in start|stop) ;; *) echo '사용법: 스크립트 [start|stop] [linux|qnx]' >&2; exit 2 ;; esac
+
 script=$(realpath -- "${BASH_SOURCE[0]}")
-if (( EUID != 0 )); then exec sudo -- bash "$script" "$action" "$target"; fi
-lab=${BJVNET_NETWORK_STATE:-$(dirname -- "$script")/.network.state}
-root=$(dirname -- "$script")
-if [[ -f $lab/network.json ]] && ! grep -Eq '"phase": *"stopped"' "$lab/network.json"; then
-    echo '이전 형식의 망이 남아 있습니다. 기존 스크립트의 down으로 먼저 종료하세요.' >&2; exit 1
+if [[ $action == stop ]] && (( EUID != 0 )); then
+    exec sudo -- bash "$script" "$action" "$target"
 fi
-# A regenerated script must stop the definition that actually made the network.
+lab=${BJVNET_NETWORK_STATE:-$(dirname -- "$script")/.network.state}
+# Stop always dispatches to the definition that created the resources.
+# This precedes all checks of the current JSON and support directory.
 if [[ $action == stop ]]; then
     if [[ ! -f $lab/active ]]; then echo NETWORK_STOPPED; exit 0; fi
     if [[ $script != "$lab/definition.sh" ]]; then
@@ -47,6 +47,31 @@ if [[ $action == stop ]]; then
     target=$(cat "$lab/target")
 fi
 case "$target" in linux) ;; *) echo '지원하지 않는 플랫폼입니다.' >&2; exit 2 ;; esac
+project_dir=$(realpath -m -- "$(dirname -- "$script")"/.)
+root=$project_dir
+support_dir="$(dirname -- "$script")"/network-support
+
+check_support_file() {
+    local name=$1 expected=$2 actual
+    [[ -f $support_dir/$name && ! -L $support_dir/$name ]] || {
+        echo "필수 보조 파일이 없거나 올바르지 않습니다: $support_dir/$name" >&2; exit 1;
+    }
+    actual=$(sha256sum < "$support_dir/$name")
+    [[ ${actual%% *} == "$expected" ]] || {
+        echo "보조 파일이 변경됐습니다. GUI에서 다시 저장하세요: $support_dir/$name" >&2; exit 1;
+    }
+}
+
+if [[ $action == start ]]; then
+    [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
+    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file .bjvnet-generated 50dbc1fb3ef90939adf539dbf1d6e818e239288401caaa7758ce3f5d4716e5e8
+    python3 "$support_dir/check.py" configuration "$project_dir/environment.json" 13c1f887fc223bbad75930e8bc20fcb534d494b7c3fbe54bd42b95ac7fd3a257
+fi
+if (( EUID != 0 )); then exec sudo -- bash "$script" "$action" "$target"; fi
+if [[ -f $lab/network.json ]] && ! grep -Eq '"phase": *"stopped"' "$lab/network.json"; then
+    echo '이전 형식의 망이 남아 있습니다. 기존 스크립트의 down으로 먼저 종료하세요.' >&2; exit 1
+fi
 mkdir -p "$lab"
 echo '*' > "$lab/.gitignore"
 exec 9>"$lab/network.lock"
@@ -60,19 +85,6 @@ if [[ $action == stop ]]; then
         echo '생성 당시 network/mount namespace에서 종료하세요.' >&2; exit 1;
     }
 fi
-project_dir=$(realpath -m -- "$(dirname -- "$script")"/.)
-root=$project_dir
-if [[ $action == start ]]; then
-python3 - "$project_dir/environment.json" 13c1f887fc223bbad75930e8bc20fcb534d494b7c3fbe54bd42b95ac7fd3a257 <<'BJVNET_CONFIG_CHECK'
-import hashlib, json, sys
-with open(sys.argv[1], encoding='utf-8') as source:
-    document = json.load(source)
-document.pop('layout', None)
-actual = hashlib.sha256(json.dumps(document, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-if actual != sys.argv[2]:
-    sys.exit('설정이 변경됐습니다. GUI에서 이 프로젝트를 열고 저장해 network.sh를 갱신하세요.')
-BJVNET_CONFIG_CHECK
-fi
 
 # Network settings captured from the GUI.
 
@@ -80,13 +92,20 @@ case "$action" in
 start)
 [[ ! -e /run/netns/bjvnet-net-a ]] || { echo '기존 namespace: bjvnet-net-a' >&2; exit 1; }
 [[ ! -e /run/netns/bjvnet-net-b ]] || { echo '기존 namespace: bjvnet-net-b' >&2; exit 1; }
-# Keep the original cleanup definition until all owned resources are returned.
+# Freeze code and support files before creating any network resources.
 cp -- "$script" "$lab/definition.sh"
 chmod 700 "$lab/definition.sh"
+mkdir -p "$lab/support"
+for name in check.py .bjvnet-generated; do
+    cp -- "$support_dir/$name" "$lab/support/$name"
+done
+support_dir="$lab/support"
+    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file .bjvnet-generated 50dbc1fb3ef90939adf539dbf1d6e818e239288401caaa7758ce3f5d4716e5e8
 readlink /proc/self/ns/net > "$lab/netns"
 readlink /proc/self/ns/mnt > "$lab/mntns"
-touch "$lab/active"
 printf '%s\n' "$target" > "$lab/target"
+touch "$lab/active"
 stop_command=(env BJVNET_NETWORK_STATE="$lab" bash "$lab/definition.sh" stop)
 trap 'status=$?; trap - ERR INT TERM; flock -u 9; "${stop_command[@]}" || true; exit "$status"' ERR
 trap 'trap - ERR INT TERM; flock -u 9; "${stop_command[@]}" || true; exit 130' INT TERM

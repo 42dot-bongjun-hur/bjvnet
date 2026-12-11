@@ -195,10 +195,10 @@ class GraphGuiTests(unittest.TestCase):
         self.assertEqual(template.read_bytes(), original)
         self.assertTrue(load_environment(self.path)['nodes'])
 
-    def test_json_only_save_creates_the_three_file_project(self):
+    def test_json_only_save_creates_the_project_bundle(self):
         self.assertTrue(self.window.save())
         self.assertEqual({item.name for item in self.path.parent.iterdir()},
-                         {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
         a, b, pa, pb = self.pair()
         self.assertTrue(self.window.save())
         self.assertIn('netns draw-a', self.path.with_name('network.sh').read_text())
@@ -287,13 +287,16 @@ class GraphGuiTests(unittest.TestCase):
     def test_save_as_creates_a_portable_project_and_preserves_the_original(self):
         self.pair()
         self.assertTrue(self.window.save())
-        before = {item.name: item.read_bytes() for item in self.path.parent.iterdir()}
+        before = {item.relative_to(self.path.parent): item.read_bytes()
+                  for item in self.path.parent.rglob('*') if item.is_file()}
         path = self.path.parent / 'copy/environment.json'
         with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(path), '')):
             self.assertTrue(self.window.save(save_as=True))
-        self.assertEqual(before, {item.name: item.read_bytes() for item in self.path.parent.iterdir() if item.is_file()})
+        self.assertEqual(before, {item.relative_to(self.path.parent): item.read_bytes()
+                                  for item in self.path.parent.rglob('*')
+                                  if item.is_file() and path.parent not in item.parents})
         self.assertEqual({item.name for item in path.parent.iterdir()},
-                         {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
         self.assertEqual(load_environment(path), load_environment(self.path))
         self.assertNotIn(str(self.path.parent), path.with_name('network.sh').read_text())
 
@@ -317,7 +320,7 @@ class GraphGuiTests(unittest.TestCase):
         folder = self.path.parent / 'consumer'
         with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(folder)):
             self.window.project_button.click()
-        self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+        self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
         self.assertEqual(self.window.snapshot['root'], str(folder / 'environment.json'))
         # Existing projects retain their management contract across brand changes.
         script = folder / 'network.sh'

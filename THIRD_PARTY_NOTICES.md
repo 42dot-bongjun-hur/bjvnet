@@ -5,8 +5,9 @@
 bjVNet's own source code, examples and documentation are provided under the
 [MIT License](LICENSE). Preserve the copyright and permission notices when
 redistributing copies or substantial portions. Generated `network.sh` files
-include this notice for the bjVNet code they contain; this does not assign a
-license to the user's configuration data or applications.
+include this notice for the bjVNet code in the script and its accompanying
+support files; preserve them together. This does not assign a license to the
+user's configuration data or applications.
 
 ## Source installation policy
 

@@ -30,14 +30,14 @@ set -euo pipefail
 action=${1:-start}
 target=${2:-linux}
 case "$action" in start|stop) ;; *) echo '사용법: 스크립트 [start|stop] [linux|qnx]' >&2; exit 2 ;; esac
+
 script=$(realpath -- "${BASH_SOURCE[0]}")
-if (( EUID != 0 )); then exec sudo -- bash "$script" "$action" "$target"; fi
-lab=${BJVNET_NETWORK_STATE:-$(dirname -- "$script")/.network.state}
-root=$(dirname -- "$script")
-if [[ -f $lab/network.json ]] && ! grep -Eq '"phase": *"stopped"' "$lab/network.json"; then
-    echo '이전 형식의 망이 남아 있습니다. 기존 스크립트의 down으로 먼저 종료하세요.' >&2; exit 1
+if [[ $action == stop ]] && (( EUID != 0 )); then
+    exec sudo -- bash "$script" "$action" "$target"
 fi
-# A regenerated script must stop the definition that actually made the network.
+lab=${BJVNET_NETWORK_STATE:-$(dirname -- "$script")/.network.state}
+# Stop always dispatches to the definition that created the resources.
+# This precedes all checks of the current JSON and support directory.
 if [[ $action == stop ]]; then
     if [[ ! -f $lab/active ]]; then echo NETWORK_STOPPED; exit 0; fi
     if [[ $script != "$lab/definition.sh" ]]; then
@@ -47,6 +47,33 @@ if [[ $action == stop ]]; then
     target=$(cat "$lab/target")
 fi
 case "$target" in linux|qnx) ;; *) echo '지원하지 않는 플랫폼입니다.' >&2; exit 2 ;; esac
+project_dir=$(realpath -m -- "$(dirname -- "$script")"/.)
+root=$project_dir
+support_dir="$(dirname -- "$script")"/network-support
+
+check_support_file() {
+    local name=$1 expected=$2 actual
+    [[ -f $support_dir/$name && ! -L $support_dir/$name ]] || {
+        echo "필수 보조 파일이 없거나 올바르지 않습니다: $support_dir/$name" >&2; exit 1;
+    }
+    actual=$(sha256sum < "$support_dir/$name")
+    [[ ${actual%% *} == "$expected" ]] || {
+        echo "보조 파일이 변경됐습니다. GUI에서 다시 저장하세요: $support_dir/$name" >&2; exit 1;
+    }
+}
+
+if [[ $action == start ]]; then
+    [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
+    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
+    check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
+    check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9
+    python3 "$support_dir/check.py" configuration "$project_dir/environment.json" aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
+fi
+if (( EUID != 0 )); then exec sudo -- bash "$script" "$action" "$target"; fi
+if [[ -f $lab/network.json ]] && ! grep -Eq '"phase": *"stopped"' "$lab/network.json"; then
+    echo '이전 형식의 망이 남아 있습니다. 기존 스크립트의 down으로 먼저 종료하세요.' >&2; exit 1
+fi
 mkdir -p "$lab"
 echo '*' > "$lab/.gitignore"
 exec 9>"$lab/network.lock"
@@ -59,19 +86,6 @@ if [[ $action == stop ]]; then
        $(readlink /proc/self/ns/mnt) == "$(cat "$lab/mntns")" ]] || {
         echo '생성 당시 network/mount namespace에서 종료하세요.' >&2; exit 1;
     }
-fi
-project_dir=$(realpath -m -- "$(dirname -- "$script")"/.)
-root=$project_dir
-if [[ $action == start ]]; then
-python3 - "$project_dir/environment.json" aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711 <<'BJVNET_CONFIG_CHECK'
-import hashlib, json, sys
-with open(sys.argv[1], encoding='utf-8') as source:
-    document = json.load(source)
-document.pop('layout', None)
-actual = hashlib.sha256(json.dumps(document, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-if actual != sys.argv[2]:
-    sys.exit('설정이 변경됐습니다. GUI에서 이 프로젝트를 열고 저장해 network.sh를 갱신하세요.')
-BJVNET_CONFIG_CHECK
 fi
 
 # Network settings captured from the GUI.
@@ -139,91 +153,22 @@ for chain in ${LAB_NAT_PREFIX}_FORWARD ${LAB_NAT_PREFIX}_DNAT ${LAB_NAT_PREFIX}_
         echo "기존 호스트 chain 발견: $chain (변경하지 않음)" >&2; exit 1;
     fi
 done
-if [[ $target == qnx ]]; then
-cat > "$lab/qnx_vm.py" <<'BJVNET_QNX_TAP_HELPER'
-"""WSL/Peer의 TAP을 열어 QNX namespace에서 실행할 QEMU에 FD 수명을 넘긴다."""
-import argparse
-import ctypes
-import fcntl
-import os
-from pathlib import Path
-import socket
-import struct
-import sys
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('qnx_namespace')
-    parser.add_argument('peer_namespace')
-    parser.add_argument('upper_tap')
-    parser.add_argument('lower_tap')
-    parser.add_argument('command', nargs=argparse.REMAINDER)
-    args = parser.parse_args()
-    if not args.command:
-        parser.error('QEMU 명령이 필요합니다.')
-    libc = ctypes.CDLL(None, use_errno=True)
-    libc.setns.argtypes = [ctypes.c_int, ctypes.c_int]
-    libc.setns.restype = ctypes.c_int
-    taps = []
-    try:
-        for namespace, name in ((None, args.upper_tap), (args.peer_namespace, args.lower_tap),
-                                (args.qnx_namespace, None)):
-            if namespace is not None:
-                with (Path('/run/netns') / namespace).open('rb') as network:
-                    # Python 3.10에는 os.setns가 없다. 열린 TAP은 namespace 전환 후에도 유지된다.
-                    if libc.setns(network.fileno(), 0x40000000) != 0:  # CLONE_NEWNET
-                        error = ctypes.get_errno()
-                        raise OSError(error, os.strerror(error), namespace)
-            if name is not None:
-                socket.if_nametoindex(name)  # 없는 장치를 TUNSETIFF가 새로 만들지 않도록 먼저 확인한다.
-                descriptor = os.open('/dev/net/tun', os.O_RDWR | os.O_CLOEXEC)
-                taps.append(descriptor)
-                # 기존 persistent TAP에 접속한다. Ethernet 원문을 그대로 전달하며 PI 헤더는 사용하지 않는다.
-                fcntl.ioctl(descriptor, 0x400454CA, struct.pack('16sH22x', name.encode(), 0x0002 | 0x1000))
-                os.set_inheritable(descriptor, True)
-        command = [value.replace('@UPPER_TAP_FD@', str(taps[0])).replace('@LOWER_TAP_FD@', str(taps[1]))
-                   for value in args.command]
-        # 별도 중계 프로세스를 남기지 않는다. QEMU가 두 FD와 VM PID의 수명을 직접 소유한다.
-        os.execvp(command[0], command)
-    except OSError as exc:
-        print(f'QNX TAP/VM 시작 실패: {exc}', file=sys.stderr)
-        return 1
-    finally:
-        # 두 번째 TAP 열기·namespace 진입·exec 실패 때도 먼저 연 TAP FD를 반환한다.
-        for descriptor in taps:
-            os.close(descriptor)
-
-
-if __name__ == '__main__':
-    sys.exit(main())
-BJVNET_QNX_TAP_HELPER
-cat > "$lab/guest-network.sh" <<'BJVNET_GUEST_NETWORK'
-#!/bin/sh
-# Generated guest network settings. Run after NIC drivers are ready.
-set -eu
-if ! ifconfig vmx-uplink >/dev/null 2>&1; then
-    ifconfig vmx0 name vmx-uplink
-fi
-ifconfig vmx-uplink inet 198.18.1.1 netmask 255.255.255.255 up
-if ! ifconfig vmx-downlink >/dev/null 2>&1; then
-    ifconfig vmx1 name vmx-downlink
-fi
-ifconfig vmx-downlink inet 198.18.2.1 netmask 255.255.255.0 up
-route add -host 198.18.0.1 -iface vmx-uplink
-route add -host 198.18.0.2 -iface vmx-uplink
-ifconfig -a
-netstat -rn
-echo GUEST_NETWORK_CONFIGURED
-BJVNET_GUEST_NETWORK
-fi
-# Keep the original cleanup definition until all owned resources are returned.
+# Freeze code and support files before creating any network resources.
 cp -- "$script" "$lab/definition.sh"
 chmod 700 "$lab/definition.sh"
+mkdir -p "$lab/support"
+for name in check.py qnx_vm.py guest-network.sh .bjvnet-generated; do
+    cp -- "$support_dir/$name" "$lab/support/$name"
+done
+support_dir="$lab/support"
+    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
+    check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
+    check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9
 readlink /proc/self/ns/net > "$lab/netns"
 readlink /proc/self/ns/mnt > "$lab/mntns"
-touch "$lab/active"
 printf '%s\n' "$target" > "$lab/target"
+touch "$lab/active"
 stop_command=(env BJVNET_NETWORK_STATE="$lab" bash "$lab/definition.sh" stop)
 trap 'status=$?; trap - ERR INT TERM; flock -u 9; "${stop_command[@]}" || true; exit "$status"' ERR
 trap 'trap - ERR INT TERM; flock -u 9; "${stop_command[@]}" || true; exit 130' INT TERM
@@ -417,11 +362,11 @@ fi
 trap - ERR INT TERM
 echo 'NETWORK_READY · 네트워크 구성 확인 완료 · 통신/앱 미검증'
 if [[ $target == qnx ]]; then
-echo "QNX 게스트 설정: $lab/guest-network.sh (NIC 드라이버 준비 후 게스트에서 실행)"
+echo "QNX 게스트 설정: $lab/support/guest-network.sh (NIC 드라이버 준비 후 게스트에서 실행)"
 # QEMU configuration / command reference. This array is only printed.
 qemu_command=(
     python3
-    "$lab"/qnx_vm.py
+    "$lab"/support/qnx_vm.py
     bjvnet-qnx
     bjvnet-peer
     tap-uplink

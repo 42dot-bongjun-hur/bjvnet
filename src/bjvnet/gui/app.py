@@ -398,7 +398,7 @@ class MainWindow(QMainWindow):
             return False
         self.dirty = False
         self.setWindowModified(False)
-        self.statusBar().showMessage(f'프로젝트 설정과 network.sh 저장됨: {path}')
+        self.statusBar().showMessage(f'프로젝트 설정·network.sh·보조 파일 저장됨: {path}')
         self.runtime_changed()
         return True
 
@@ -510,10 +510,11 @@ class MainWindow(QMainWindow):
                                        f'Linux 시작: {command} start linux\n종료: {command} stop\n'
                                        '필요한 sudo 인증은 터미널에서 받습니다. 서버·Peer·QEMU는 자동 실행하지 않습니다.\n'
                                        '생성된 Bash에서 설정과 ip/iptables 명령을 직접 읽을 수 있습니다.\n'
+                                       f'보조 폴더도 함께 복사하세요: {script.with_name(script.stem + "-support")}\n'
                                        '시작 마지막에 실제 링크·주소를 확인합니다. 변경 시 stop 후 재실행하세요.\n')
             if self.snapshot['document']['schema_version'] == 1:
                 self.append_runtime_output(f'QNX 시작: {command} start qnx\n')
-                self.append_runtime_output('QEMU TAP helper와 설정은 스크립트 안에 포함되어 있습니다.\n'
+                self.append_runtime_output('QEMU TAP 보조 코드와 지원되는 게스트 설정은 보조 폴더에 생성됩니다.\n'
                                            'QNX는 호스트 TAP까지 준비합니다. 게스트 NIC는 VM 기동 전까지 미검증입니다.\n')
             self.statusBar().showMessage('실행 스크립트 생성됨 · 실제 망은 터미널에서 실행할 때 로딩됩니다.')
         except (OSError, ValueError, RuntimeError) as exc:
@@ -532,7 +533,7 @@ class MainWindow(QMainWindow):
             self.reload()
             self.append_runtime_output('\n프로젝트 준비 완료 · 수정할 파일은 environment.json입니다.\n'
                                        + '\n'.join(str(path) for path in outputs)
-                                       + '\nGUI 저장 시 network.sh도 갱신됩니다.\n'
+                                       + '\nGUI 저장 시 network.sh와 보조 파일도 갱신됩니다.\n'
                                          '시작: ./network.sh start linux 또는 ./network.sh start qnx\n종료: ./network.sh stop\n')
             self.detail_tabs.setCurrentWidget(self.runtime_output)
         except (OSError, ValueError, RuntimeError) as exc:

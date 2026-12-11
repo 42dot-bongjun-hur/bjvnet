@@ -10,7 +10,7 @@
 
 ## 구현 경계
 
-- 사용자 편집 원본은 environment.json 하나다. GUI 저장 시 network.sh를 함께 갱신한다. 배포 단위는 JSON·network.sh·ENVIRONMENT.md 세 파일이다.
+- 사용자 편집 원본은 environment.json 하나다. GUI 저장 시 network.sh와 network-support/의 보조 파일을 함께 갱신한다. 배포 단위는 JSON·스크립트·가이드·보조 폴더를 포함한 프로젝트 폴더다. 파일 개수보다 읽기 쉬운 실제 소스 파일을 우선한다.
 - 네트워크 생성 명령은 v2의 공통 명령 계획과 v1의 templates/network.sh를 사용한다. 같은 명령을 소비 프로젝트나 생성기에 다시 구현하지 않는다.
 - bjvnet는 데이터 계약·구성도 모델·명령 계획·네트워크 실행·상태·소유 자원 정리만 담당한다. 응용 서버·프로토콜 판정·프로젝트 빌드 검사는 넣지 않는다.
 - network.sh는 start/stop만 제공한다. 관리자 인증은 터미널에서 받는다. 앱·echo 서버·VM을 자동 실행하지 않는다.

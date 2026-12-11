@@ -215,11 +215,11 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(environment['BJVNET_CONFIG'], str(frozen))
         self.assertEqual(environment['BJVNET_TARGET'], 'linux')
 
-    def test_project_initialization_exposes_only_definition_script_and_guide(self):
+    def test_project_initialization_includes_generated_support(self):
         path = self.folder / 'project/environment.json'
         result = subprocess.run([sys.executable, '-m', 'bjvnet', 'init', '--environment', str(path), '--with-script'], capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md'})
+        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
         result = subprocess.run(['bash', str(path.with_name('network.sh')), 'invalid-action'], capture_output=True)
         self.assertEqual(result.returncode, 2)
 

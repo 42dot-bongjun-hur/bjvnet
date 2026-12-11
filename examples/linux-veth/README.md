@@ -1,6 +1,6 @@
 # 두 Linux namespace의 veth 연결
 
-Linux namespace 두 개를 veth 하나로 직접 연결하는 기본 예제입니다. GUI의 **Linux veth 예제 열기**와 같은 구성이며, 설정 원본은 [environment.json](environment.json)입니다. GUI 저장 시 `network.sh`도 갱신됩니다.
+Linux namespace 두 개를 veth 하나로 직접 연결하는 기본 예제입니다. GUI의 **Linux veth 예제 열기**와 같은 구성이며, 설정 원본은 [environment.json](environment.json)입니다. GUI 저장 시 `network.sh`와 `network-support/`의 보조 파일도 갱신됩니다. 다른 프로젝트에 가져갈 때는 보조 폴더도 함께 복사합니다.
 
 ```text
 bjvnet-net-a                                  bjvnet-net-b
@@ -11,7 +11,7 @@ net0 · 198.18.0.1/30 ─────── veth ─────── net0 · 1
 
 ## 망 시작과 echo 빌드
 
-아래 명령은 이 예제 폴더에서 실행합니다. Bash·Python 3·iproute2·flock·sudo와 C 컴파일러가 필요합니다.
+아래 명령은 이 예제 폴더에서 실행합니다. Bash·Python 3·iproute2·flock·sha256sum·sudo와 C 컴파일러가 필요합니다.
 
 ```sh
 cd examples/linux-veth

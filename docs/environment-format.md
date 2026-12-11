@@ -1,8 +1,10 @@
 # environment.json 계약
 
-배포 단위는 `environment.json`, `network.sh`, `ENVIRONMENT.md` 세 파일이다. GUI 저장 시 JSON과 생성 스크립트를 갱신한다. 생성물은 직접 편집하지 않는다. 실행에는 Bash·iproute2·flock·Python 3, 라우팅/NAT에는 iptables가 필요하다.
+배포 단위는 `environment.json`, `network.sh`, `ENVIRONMENT.md`, `network-support/`를 포함한 프로젝트 폴더다. GUI 저장 시 JSON·스크립트·필요한 보조 파일을 함께 갱신한다. 편집 원본은 JSON 하나이며 생성물은 직접 편집하지 않는다. 실행에는 Bash·iproute2·flock·sha256sum·Python 3, 라우팅/NAT에는 iptables가 필요하다.
 
-JSON만 있는 폴더나 새 폴더에 저장하면 스크립트와 가이드도 생성한다. 기존 가이드는 보존한다. bjVNet 생성 표시가 없는 `network.sh`와 충돌하면 JSON을 포함해 저장하지 않는다. 저장 오류가 나면 이미 교체한 파일을 복구한다.
+보조 폴더에는 설정 변경·호스트 주소 충돌 검사용 `check.py`와 생성 표시 `.bjvnet-generated`가 있다. v1에는 QEMU TAP용 `qnx_vm.py`, vmxnet3 구성에는 `guest-network.sh`도 생성한다. 생성 파일은 해시로 확인하며, 누락·수정된 파일이 있으면 관리자 인증·망 변경 전에 시작을 거절한다. 별도 내보내기는 `<스크립트 이름>-support/`를 스크립트 옆에 둔다.
+
+JSON만 있는 폴더나 새 폴더에 저장하면 스크립트·가이드·보조 폴더도 생성한다. 기존 가이드는 보존한다. bjVNet 생성 표시가 없는 `network.sh`나 보조 폴더와 충돌하면 JSON을 포함해 저장하지 않는다. 생성 파일의 심볼릭 링크는 따라가지 않는다. 저장 오류가 나면 이미 교체한 파일을 복구한다. 생성 목록에서 제외된 QNX 파일은 정리하고, 보조 폴더의 그 밖의 사용자 파일은 보존한다.
 
 `network.sh start linux|qnx`와 `stop`을 제공한다. v2는 Linux만 지원한다. 앱·VM을 자동 실행하지 않는다. `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인이며 통신 성공과 구분한다. echo는 별도 진단 프로그램이다.
 
@@ -27,7 +29,7 @@ JSON만 있는 폴더나 새 폴더에 저장하면 스크립트와 가이드도
 }
 ```
 
-노드는 `namespace` 또는 기존 기본 공간을 의미하는 `host`이다. host의 namespace는 빈 문자열이다. 포트는 선언한 노드와 IPv4/prefix 목록을 참조한다. veth 포트는 peer 하나와 연결한다. 같은 namespace의 포트 이름과 주소 중복을 거절한다. 실행하려면 모든 포트가 연결되어 있어야 한다. 빈 그래프와 연결 중인 그래프도 세 파일로 저장할 수 있으며, 이때 생성한 스크립트는 시작 시 미완성 이유를 표시하고 관리자 인증·망 변경 전에 종료한다.
+노드는 `namespace` 또는 기존 기본 공간을 의미하는 `host`이다. host의 namespace는 빈 문자열이다. 포트는 선언한 노드와 IPv4/prefix 목록을 참조한다. veth 포트는 peer 하나와 연결한다. 같은 namespace의 포트 이름과 주소 중복을 거절한다. 실행하려면 모든 포트가 연결되어 있어야 한다. 빈 그래프와 연결 중인 그래프도 프로젝트로 저장할 수 있으며, 이때 생성한 스크립트는 시작 시 미완성 이유를 표시하고 관리자 인증·망 변경 전에 종료한다.
 
 ## v1: Linux/QNX 상·하위 구성
 
@@ -55,6 +57,6 @@ QNX 기동 명령은 참고 출력이다. 이미지와 게스트 초기화는 �
 
 **상태 확인**은 현재 편집본이 가리키는 namespace·NIC·호스트 TAP을 읽기 전용으로 조회한다. 관측 결과와 조회 시각은 JSON이나 `layout`에 저장하지 않는다. 실행 설정·보기·파일·실행 단계가 바뀌면 이전 표시를 현재 상태로 재사용하지 않는다. 권한 오류는 부재와 구분하며, QNX 게스트 NIC와 외부 앱은 미조회로 남긴다.
 
-생성 스크립트는 layout을 제외한 설정 해시를 확인한다. 외부 편집으로 달라졌다면 GUI에서 다시 읽고 저장해야 시작할 수 있다. 시작 시 `.network.state/`에 소유 기록·network/mount namespace·Bash 사본을 보관한다. 종료는 생성 당시 정의를 사용하므로 원본 JSON이 손상되거나 GUI에서 수정되어도 정리할 수 있다.
+생성 스크립트는 layout을 제외한 설정 해시를 확인한다. 외부 편집으로 달라졌다면 GUI에서 다시 읽고 저장해야 시작할 수 있다. 시작 시 `.network.state/`에 소유 기록·network/mount namespace·Bash 사본과 `support/`의 보조 파일 사본을 보관한다. 종료는 현재 보조 파일을 검사하기 전에 저장된 정의로 넘어가므로 원본 JSON·보조 폴더가 손상되거나 GUI에서 수정되어도 정리할 수 있다.
 
 기존 NIC·namespace·route·관리 chain과 충돌하면 시작을 거절한다. 종료는 namespace inode·포트 ifindex 등을 대조하고, namespace에 프로세스가 남아 있으면 삭제를 거절한다. 상태 폴더는 실행 중 이동·삭제하거나 버전 관리하지 않는다. 과거 READY 로그나 PID 파일만으로 실행 중이라고 표시하지 않는다.

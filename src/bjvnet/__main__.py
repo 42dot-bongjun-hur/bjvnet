@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--events', action='store_true')
     parser.add_argument('--expected-sha256')
-    parser.add_argument('--with-script', action='store_true', help='init: 세 파일 네트워크 프로젝트 생성')
+    parser.add_argument('--with-script', action='store_true', help='init: 스크립트·보조 파일을 포함한 네트워크 프로젝트 생성')
     parser.add_argument('--network', action='store_true', help='init: 빈 Linux 네트워크 생성')
     args = parser.parse_args()
     path = args.environment.expanduser().resolve()

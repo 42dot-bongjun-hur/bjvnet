@@ -74,18 +74,21 @@ bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PyS
 3. 앞에서 만든 `~/bootcamp/bjvnet/build/first-network` 폴더를 선택합니다.
 4. 상단 **환경 정의 파일**이 해당 폴더의 `environment.json`으로 바뀌었는지 확인합니다.
 
-폴더에 다음 세 파일이 생깁니다.
+폴더에 기본 파일과 실행 보조 폴더가 생깁니다.
 
 ```text
 build/first-network/
 ├── environment.json
 ├── network.sh
-└── ENVIRONMENT.md
+├── ENVIRONMENT.md
+└── network-support/
+    ├── check.py
+    └── .bjvnet-generated
 ```
 
-평소 수정할 원본은 `environment.json` 하나입니다. GUI에서 **저장** 또는 **Ctrl+S**를 누르면 `network.sh`도 함께 갱신됩니다. `network.sh`는 직접 편집하지 않습니다. `ENVIRONMENT.md`는 프로젝트 적용 가이드이며, 이후 GUI 저장에서도 기존 내용을 보존합니다.
+평소 수정할 원본은 `environment.json` 하나입니다. GUI에서 **저장** 또는 **Ctrl+S**를 누르면 `network.sh`와 보조 파일도 함께 갱신됩니다. 생성된 스크립트·보조 파일은 직접 편집하지 않습니다. `ENVIRONMENT.md`는 프로젝트 적용 가이드이며, 이후 GUI 저장에서도 기존 내용을 보존합니다. 보조 파일이 빠지거나 바뀌면 시작을 거절하므로 GUI에서 다시 저장합니다.
 
-이 안내는 Git에 포함되지 않는 `build/` 아래에 연습 파일을 만듭니다. 실제 프로젝트에 적용할 때는 원하는 프로젝트 폴더를 선택하고 세 파일을 함께 관리하세요. 다른 폴더에 복사할 때도 세 파일을 함께 복사합니다. 실행 중인 망은 먼저 종료합니다.
+이 안내는 Git에 포함되지 않는 `build/` 아래에 연습 파일을 만듭니다. 실제 프로젝트에 적용할 때는 원하는 프로젝트 폴더를 선택하고 보조 폴더를 포함한 전체 구성을 함께 관리·복사하세요. 실행 중인 망은 먼저 종료합니다.
 
 **확인:** 두 노드의 namespace는 `bjvnet-net-a`, `bjvnet-net-b`이고 주소는 각각 `198.18.0.1/30`, `198.18.0.2/30`입니다. 이 단계에서는 기본 주소와 namespace 이름을 그대로 둡니다.
 
@@ -270,7 +273,7 @@ sudo ip netns exec bjvnet-net-a ./build/echo/echo check 198.18.0.6 7000 'hello a
 
 포트 추가 창의 **IPv4/prefix** 칸에는 `198.18.0.1/30`처럼 주소만 입력합니다. 기존 주소를 편집하는 8단계에서는 JSON 목록을 입력합니다.
 
-**확인:** 폴더에 세 파일이 생기고, 다시 열어도 노드·포트·연결선이 유지됩니다. 빈 망이나 연결 중인 망도 저장할 수 있지만, 연결되지 않은 포트가 있으면 실행이 거절됩니다.
+**확인:** 기본 파일과 보조 폴더가 생기고, 다시 열어도 노드·포트·연결선이 유지됩니다. 빈 망이나 연결 중인 망도 저장할 수 있지만, 연결되지 않은 포트가 있으면 실행이 거절됩니다.
 
 실행·통신·종료는 5~7단계와 같습니다. 스크립트 경로는 `./build/drawn-network/network.sh`, 서버 namespace는 `bjvnet-draw-b`, 클라이언트 namespace는 `bjvnet-draw-a`로 바꾸세요. 서버 주소는 다시 `198.18.0.2`입니다.
 

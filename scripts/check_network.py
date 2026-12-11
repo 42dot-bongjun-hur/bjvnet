@@ -270,7 +270,7 @@ def main():
     output.mkdir(parents=True)
     subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-O2', str(ROOT / 'examples/linux-veth/echo.c'), '-o', str(output / 'echo')], check=True)
     outer = {name: os.readlink('/proc/self/ns/' + name) for name in ('user', 'net', 'mnt', 'pid')}
-    sources = [*ROOT.joinpath('src').rglob('*.py'),
+    sources = [*ROOT.joinpath('src').rglob('*.py'), *ROOT.joinpath('src').rglob('*.sh'),
                *ROOT.joinpath('examples').glob('*/environment.json'), *ROOT.joinpath('examples').glob('*/echo.c')]
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in sources}
     print('RESULTS=' + str(output), flush=True)

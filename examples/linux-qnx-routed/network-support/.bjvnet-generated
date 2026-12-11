@@ -1,0 +1,8 @@
+{
+  "generator": "bjvnet",
+  "files": [
+    "check.py",
+    "guest-network.sh",
+    "qnx_vm.py"
+  ]
+}
