@@ -12,6 +12,8 @@ Linux veth 예제의 자원을 **상태 확인**으로 조회한 실제 GUI 화�
 
 처음 사용한다면 [사용자 가이드: 설치부터 GUI 편집·TCP/UDP echo·종료까지 따라 하기](docs/user-guide.md)를 참고하세요.
 
+수업이나 시연에서는 [첫 실행 부트캠프: CMD에서 시작해 통신 확인과 종료까지](docs/bootcamp.md)를 사용하세요. 두 터미널의 역할, 단계별 확인 기준, 진행 멘트와 문제 해결을 담았습니다.
+
 ```text
 GUI에서 편집·저장 → network.sh start → 프로그램 실행·echo 확인 → 프로그램 종료 → network.sh stop
 ```

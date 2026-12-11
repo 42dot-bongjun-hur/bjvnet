@@ -2,6 +2,8 @@
 
 두 Linux 노드를 GUI로 구성하고, TCP/UDP echo로 통신을 확인하는 안내입니다. 처음에는 기본 예제로 시작하고, 마지막에는 빈 화면에서 같은 망을 직접 그립니다.
 
+진행자와 함께 처음 실행한다면 [CMD 두 창으로 따라 하는 부트캠프](bootcamp.md)를 먼저 사용하세요. 이 가이드는 설치 세부 사항과 주소 변경·직접 그리기까지 이어지는 확장 실습을 제공합니다.
+
 ```text
 Node A                                      Node B
 namespace: bjvnet-net-a                      namespace: bjvnet-net-b
