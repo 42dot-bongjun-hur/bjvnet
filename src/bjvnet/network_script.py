@@ -1,4 +1,4 @@
-"""Render inspectable Bash network commands, with start/stop as the only actions."""
+"""Render inspectable Bash network start, read-only check and stop commands."""
 from ipaddress import IPv4Interface
 from hashlib import sha256
 import json
@@ -25,16 +25,26 @@ def _section(name):
     return text.split(begin, 1)[1].split(end, 1)[0].rstrip()
 
 
-def _verify_ports(scopes):
+def _expect(command, reason):
+    return command + ' || { printf \'%s\\n\' ' + shlex.quote('NETWORK_CHECK_FAILED · ' + reason) + ' >&2; return 1; }'
+
+
+def _verify_ports(scopes, namespaces=()):
     lines = ['# Verify actual link flags and addresses before reporting ready.']
+    for namespace in dict.fromkeys([*namespaces, *(scope[0] for scope in scopes)]):
+        if namespace:
+            command = "ip netns list | awk '{print $1}' | grep -Fx -- " + shlex.quote(namespace) + ' >/dev/null'
+            lines.append(_expect(command, 'namespace 없음 또는 조회 불가: ' + namespace))
     for namespace, interface, addresses in scopes:
         prefix = ['ip', *(['-n', namespace] if namespace else [])]
         link = shlex.join([*prefix, '-o', 'link', 'show', 'dev', interface])
         addr = shlex.join([*prefix, '-o', '-4', 'addr', 'show', 'dev', interface])
-        lines.append(link + " | grep -Eq '<([^>]*,)?UP(,[^>]*)?>'")
+        name = (namespace or 'host') + '/' + interface
+        lines.append(_expect(link + " | grep -Eq '<([^>]*,)?UP(,[^>]*)?>'", '인터페이스 없음·DOWN 또는 조회 불가: ' + name))
         for address in addresses:
-            lines.append(addr + ' | grep -F -- ' + shlex.quote('inet ' + str(IPv4Interface(address)) + ' ') + ' >/dev/null')
-        lines.append(shlex.join([*prefix, '-br', 'addr', 'show', 'dev', interface]))
+            lines.append(_expect(addr + ' | grep -F -- ' + shlex.quote('inet ' + str(IPv4Interface(address)) + ' ') + ' >/dev/null',
+                                 'IPv4/prefix 불일치: ' + name + ' · ' + address))
+        lines.append(_expect(shlex.join([*prefix, '-br', 'addr', 'show', 'dev', interface]), '인터페이스 조회 실패: ' + name))
     return '\n'.join(lines)
 
 
@@ -55,17 +65,37 @@ def _routed_network(document, source, target):
     network, addresses = document['network'], document['network']['addresses']
     upper = network['linux']['router'] if target == 'linux' else network['qnx']['up']['tap']
     lower = network['linux']['peer'] if target == 'linux' else network['qnx']['down']['tap']
-    scopes = [('', upper, ['{ip}/{prefix}'.format(**addresses[role]) for role in ('snat', 'probe')]),
+    scopes = [('', document['host']['interface'], []),
+              ('', upper, ['{ip}/{prefix}'.format(**addresses[role]) for role in ('snat', 'probe')]),
               (document['nodes']['peer'], lower, ['{ip}/{prefix}'.format(**addresses['peer'])])]
     if target == 'linux':
         scopes += [(document['nodes']['linux'], network['linux'][port], ['{ip}/{prefix}'.format(**addresses[role])])
                    for port, role in (('up', 'dut_up'), ('down', 'dut_down'))]
-    verify = _verify_ports(scopes)
-    for address in (addresses['dut_up']['ip'], network['broadcast_ip']):
-        verify += '\n' + shlex.join(['ip', '-4', 'route', 'show', 'exact', address + '/32']) + ' | grep -F -- ' + shlex.quote('dev ' + upper) + ' >/dev/null'
-    for table, chain in (('nat', 'POSTROUTING'), ('filter', 'FORWARD')):
-        suffix = {'POSTROUTING': 'SNAT', 'FORWARD': 'FORWARD'}[chain]
-        verify += '\n' + shlex.join(['iptables', '-w', '5', '-t', table, '-C', chain, '-j', network['nat_prefix'] + '_' + suffix])
+    verify = _verify_ports(scopes, [document['nodes'][target]])
+    verify += '\n' + _expect(_section('NETWORK_HOST_ADDRESS'), '호스트 IPv4 조회 불가: ' + document['host']['interface'])
+    verify += '\n' + _expect('[[ -n $host_ip && $host_ip != *$\'\\n\'* ]]', '호스트 NIC의 IPv4 하나가 필요합니다')
+    verify += '\n' + _expect('ip -4 route get "$windows_ip" | grep -E -- '
+                              + shlex.quote(r'(^|[[:space:]])dev ' + re.escape(document['host']['interface']) + r'([[:space:]]|$)') + ' >/dev/null',
+                              '외부 클라이언트 경로 불일치: ' + document['host']['windows_ip'])
+    routes = [('', addresses['dut_up']['ip'], upper, addresses['snat']['ip']),
+              ('', network['broadcast_ip'], upper, addresses['snat']['ip']),
+              (document['nodes']['peer'], network['broadcast_ip'], lower, addresses['peer']['ip'])]
+    if target == 'linux':
+        routes += [(document['nodes']['linux'], addresses[role]['ip'], network['linux']['up'], None) for role in ('snat', 'probe')]
+    for namespace, address, interface, source_ip in routes:
+        command = shlex.join(['ip', *(['-n', namespace] if namespace else []), '-4', 'route', 'show', 'exact', address + '/32'])
+        for key, value in [('dev', interface), *([('src', source_ip)] if source_ip else [])]:
+            command += ' | grep -E -- ' + shlex.quote(r'(^|[[:space:]])' + key + ' ' + re.escape(value) + r'([[:space:]]|$)')
+        verify += '\n' + _expect(command + ' >/dev/null', '경로 불일치: ' + (namespace or 'host') + ' ' + address + '/32 → ' + interface)
+    for interface in (document['host']['interface'], upper):
+        verify += '\n' + _expect('[[ $(cat ' + shlex.quote('/proc/sys/net/ipv4/conf/' + interface + '/forwarding') + ') == 1 ]]',
+                                  'IPv4 forwarding 꺼짐: ' + interface)
+    # Derive read-only rule checks from the canonical creation commands.
+    for line in _section('NETWORK_APPLY').splitlines():
+        if line.startswith('iptables ') and re.search(r' -(?:A|I) ', line):
+            command = re.sub(r' -(?:A|I) (\S+)(?: 1(?= |$))?', r' -C \1', line, count=1)
+            chain = re.search(r' -C (\S+)', command)[1].replace('${LAB_NAT_PREFIX}', network['nat_prefix'])
+            verify += '\n' + _expect(command, '필수 NAT/전달 규칙 없음 또는 조회 불가: ' + chain)
     return {'settings': settings, 'preflight': 'command -v iptables >/dev/null\n' + preflight,
             'apply': apply, 'verify': verify, 'release': ownership + '\n' + release}
 
@@ -115,7 +145,8 @@ def _graph(document):
         remove.append(f'rm -f "$lab/{link["a"]}.ifindex" "$lab/{link["b"]}.ifindex"')
     scopes = [(document['nodes'][port['node']]['namespace'], port['name'], port['addresses']) for port in document['ports'].values()]
     return {'settings': '', 'preflight': '\n'.join(preflight), 'apply': '\n'.join(apply),
-            'verify': _verify_ports(scopes), 'release': '\n'.join([*checks, *remove, *reversed(delete)])}
+            'verify': _verify_ports(scopes, [node['namespace'] for node in document['nodes'].values()]),
+            'release': '\n'.join([*checks, *remove, *reversed(delete)])}
 
 
 def qemu_command(document, base, state):
@@ -205,7 +236,7 @@ def _render_network(document, source, target, destination, *, project):
         except ValueError as exc:
             if not project:
                 raise
-            unavailable = 'if [[ $action == start ]]; then printf \'%s\\n\' ' + shlex.quote(str(exc)) + ' >&2; exit 1; fi'
+            unavailable = 'if [[ $action != stop ]]; then printf \'%s\\n\' ' + shlex.quote(str(exc)) + ' >&2; exit 1; fi'
             sections = dict.fromkeys(('settings', 'preflight', 'apply', 'verify', 'release'), '')
     else:
         sections = _routed_network(document, source, target)
@@ -213,6 +244,8 @@ def _render_network(document, source, target, destination, *, project):
                               + _routed_network(document, source, 'linux')['verify'] + '\nelse\n'
                               + _routed_network(document, source, 'qnx')['verify'] + '\nfi')
     support = {'check.py': (PACKAGE / 'internal/check.py').read_text()}
+    check = sections['verify']
+    sections['verify'] = 'check_network'
     if document.get('udp_relays'):
         support['udp_relay.py'] = (PACKAGE / 'internal/udp_relay.py').read_text()
         support['udp-relays.json'] = json.dumps(document['udp_relays'], ensure_ascii=False, indent=2) + '\n'
@@ -237,7 +270,10 @@ def _render_network(document, source, target, destination, *, project):
                   SUPPORT_FILES=shlex.join(list(support)),
                   SUPPORT_CHECKS='\n'.join('    check_support_file ' + shlex.quote(name) + ' '
                                            + sha256(content.encode()).hexdigest() for name, content in support.items()),
-                  CONFIGURATION_CHECK=configuration, UNAVAILABLE=unavailable, QEMU=qemu)
+                  CONFIGURATION_CHECK=configuration, UNAVAILABLE=unavailable, QEMU=qemu, CHECK=check,
+                  CHECK_SUPPORT='    check_support_file check.py ' + sha256(support['check.py'].encode()).hexdigest(),
+                  CHECK_CONFIGURATION='    python3 "$support_dir/check.py" configuration "$project_dir"/'
+                                      + shlex.quote(source.name) + ' ' + configuration_digest(document))
     template = (PACKAGE / 'templates/network-script.sh').read_text()
     # One substitution pass leaves user values containing template-like text intact.
     text = re.sub(r'__([A-Z_]+)__', lambda match: values[match[1]], template)

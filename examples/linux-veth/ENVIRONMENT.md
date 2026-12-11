@@ -5,7 +5,7 @@
 | 파일 | 역할 |
 |---|---|
 | environment.json | 사용자 설정: 노드·NIC·주소·연결, 필요한 경우 QEMU 설정 |
-| network.sh | 자동 생성: 네트워크 시작·확인·종료. 직접 수정하지 않음 |
+| network.sh | 자동 생성: 네트워크 시작·읽기 전용 확인·종료. 직접 수정하지 않음 |
 | ENVIRONMENT.md | 프로젝트 적용 가이드 |
 | network-support/check.py | 자동 생성: 설정 변경·호스트 주소 충돌 검사 |
 | network-support/qnx_vm.py | Linux/QNX 구성에 생성: 호스트 TAP의 열린 FD를 QEMU에 전달 |
@@ -17,11 +17,14 @@
 
 ```sh
 ./network.sh start linux
+./network.sh check linux
 # 필요한 프로그램과 통신 검사는 별도로 실행
 ./network.sh stop
 ```
 
 Linux/QNX 구성(v1)은 같은 스크립트에서 `start qnx`도 선택할 수 있습니다. 자유 Linux 그래프(v2)는 Linux만 지원합니다. sudo 인증은 터미널에서 받습니다. 실행 시스템에는 Bash·iproute2·flock·sha256sum·Python 3가 필요하며 라우팅/NAT 구성에는 iptables가 필요합니다. GUI와 가상환경은 망 실행 시 필요하지 않습니다.
+
+`./network.sh check linux`는 현재 `environment.json`과 생성 정의의 일치를 확인한 뒤 namespace·인터페이스 UP·IPv4/prefix·필수 경로/NAT/forwarding을 조회합니다. 정상은 `NETWORK_CHECK_OK`와 종료 코드 0, 실패는 이유와 1입니다. 망이나 상태 파일을 변경하지 않으며 패키지 추가 설치 없이 프로젝트 파일만 사용합니다. 설정을 외부에서 바꿨다면 GUI에서 다시 읽고 저장해 생성물을 갱신합니다. QNX는 `check qnx`로 호스트 namespace·TAP·라우팅/NAT만 확인하며 게스트와 앱 통신은 별도입니다.
 
 `NETWORK_READY`는 실제 링크·IPv4와 필요한 경로·NAT hook 확인까지 끝났다는 뜻입니다. **애플리케이션 준비나 통신 성공을 뜻하지 않습니다.** TCP/UDP echo 검사의 `ECHO_OK`는 별도 통신 결과입니다.
 

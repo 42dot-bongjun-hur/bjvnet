@@ -29,7 +29,9 @@ done
 [[ ! -e $lab/forwarding.env ]] || {
     echo '이전 전달 설정이 남아 있습니다. 기존 환경을 먼저 종료하세요.' >&2; exit 1;
 }
+# BEGIN NETWORK_HOST_ADDRESS
 host_ip=$(ip -o -4 addr show dev "$host_nic" | awk '{split($4,a,"/"); print a[1]}')
+# END NETWORK_HOST_ADDRESS
 [[ -n $host_ip && $host_ip != *$'\n'* ]] || { echo 'host_nic의 IPv4 하나를 확인하세요.' >&2; exit 1; }
 ip -4 route get "$windows_ip" | grep -F "dev $host_nic" >/dev/null
 for chain in ${LAB_NAT_PREFIX}_FORWARD ${LAB_NAT_PREFIX}_DNAT ${LAB_NAT_PREFIX}_SNAT; do

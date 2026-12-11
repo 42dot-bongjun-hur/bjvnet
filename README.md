@@ -62,6 +62,7 @@ JSON을 편집·저장하면 스크립트와 보조 파일도 갱신됩니다. J
 
 ```sh
 ./network.sh start linux
+./network.sh check linux  # 읽기 전용 준비 확인: 정상 0, 실패 이유와 1
 # 별도로 프로그램 실행·통신 확인
 ./network.sh stop
 ```

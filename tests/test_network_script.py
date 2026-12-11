@@ -1,4 +1,5 @@
-"""Exports contain readable shell commands and only start/stop entry points."""
+"""Exports contain readable shell commands and portable start/check/stop entry points."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -76,11 +77,23 @@ class NetworkScriptTests(unittest.TestCase):
     def test_removed_actions_are_rejected_before_privilege_or_state_creation(self):
         source = ROOT / 'examples/linux-veth/environment.json'
         self.export(load_environment(source), source, 'linux')
-        for action in ('start-server', 'status', 'check', 'plan', 'up', 'down', 'qemu-command'):
+        for action in ('start-server', 'status', 'plan', 'up', 'down', 'qemu-command'):
             result = subprocess.run(['bash', str(self.path), action], capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertNotIn('sudo', result.stderr)
         self.assertFalse((self.folder / ('.' + self.path.stem + '.state')).exists())
+
+    def test_check_rejects_stale_json_before_privilege_or_state_creation(self):
+        path = self.folder / 'environment.json'
+        save_project(path)
+        document = load_environment(path)
+        document['ports']['left-port']['addresses'] = ['198.18.0.9/30']
+        path.write_text(json.dumps(document))
+        result = subprocess.run(['bash', str(path.with_name('network.sh')), 'check', 'linux'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('설정이 변경됐거나', result.stderr)
+        self.assertNotIn('sudo', result.stderr)
+        self.assertFalse(path.with_name('.network.state').exists())
 
     def test_guest_network_settings_follow_the_same_json(self):
         document = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')

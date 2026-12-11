@@ -266,6 +266,7 @@ def inside(output, outer):
         (support / 'missing-check.py').rename(checker)
         original_source = source.read_bytes()
         started = run('bash', str(script), 'start')
+        run('bash', str(script), 'check', target)
         assert 'NETWORK_READY' in started.stdout
         for helper in support.iterdir():
             assert (state / 'support' / helper.name).read_bytes() == helper.read_bytes()
@@ -276,6 +277,7 @@ def inside(output, outer):
         if kind == 'linux-veth':
             assert window.items['left-port'].observed_label == 'UP'
             run('ip', '-n', 'bjvnet-net-a', 'link', 'set', 'net0', 'down')
+            assert run('bash', str(script), 'check', target, check=False).returncode == 1
             query(window)
             assert window.items['left-port'].observed_label == 'DOWN'
             run('ip', '-n', 'bjvnet-net-a', 'link', 'set', 'net0', 'up')

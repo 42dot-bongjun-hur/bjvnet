@@ -6,7 +6,7 @@
 
 JSON만 있는 폴더나 새 폴더에 저장하면 스크립트·가이드·보조 폴더도 생성한다. 기존 가이드는 보존한다. bjVNet 생성 표시가 없는 `network.sh`나 보조 폴더와 충돌하면 JSON을 포함해 저장하지 않는다. 생성 파일의 심볼릭 링크는 따라가지 않는다. 저장 오류가 나면 이미 교체한 파일을 복구한다. 생성 목록에서 제외된 QNX 파일은 정리하고, 보조 폴더의 그 밖의 사용자 파일은 보존한다.
 
-`network.sh start linux|qnx`와 `stop`을 제공한다. v2는 Linux만 지원한다. 앱·VM을 자동 실행하지 않는다. `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인이며 통신 성공과 구분한다. echo는 별도 진단 프로그램이다.
+`network.sh start linux|qnx`, `check linux|qnx`, `stop`을 제공한다. `check`는 현재 JSON과 생성 정의가 일치하는지 확인하고 namespace·인터페이스 UP·IPv4/prefix·필수 경로/NAT/forwarding을 읽기 전용 조회한다. 정상이면 `NETWORK_CHECK_OK`와 종료 코드 0, 실패하면 이유와 1을 출력한다. 실행 기록이나 소유권은 요구하지 않으며 상태 폴더를 만들거나 자원·앱·UDP 중계를 변경하지 않는다. 설정 불일치는 GUI에서 다시 읽고 저장해 해결한다. QNX는 호스트만 확인한다. v2는 Linux만 지원한다. 앱·VM을 자동 실행하지 않는다. `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인이며 통신 성공과 구분한다. echo는 별도 진단 프로그램이다.
 
 ## v2: 자유 Linux 그래프
 
