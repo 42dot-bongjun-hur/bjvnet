@@ -1,13 +1,10 @@
 """bjVNet: native Qt Widgets environment editor."""
 import argparse
-import base64
 from copy import deepcopy
 import json
 from datetime import datetime
 import os
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 
 from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer
@@ -1444,53 +1441,6 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
 
-def _match_windows_scale(app):
-    """Compensate for WSLg's scale using the Windows primary monitor setting."""
-    if (not os.environ.get('WSL_DISTRO_NAME') or app.platformName() != 'wayland'
-            or any(key in os.environ for key in (
-                'QT_SCALE_FACTOR', 'QT_SCREEN_SCALE_FACTORS', 'QT_FONT_DPI',
-                'QT_ENABLE_HIGHDPI_SCALING'))):
-        return
-    powershell = shutil.which('powershell.exe')
-    if not powershell:
-        return
-    script = r'''
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-[StructLayout(LayoutKind.Sequential)] public struct ScalePoint { public int x, y; }
-public static class DisplayScale {
-    [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(ScalePoint point, uint flags);
-    [DllImport("shcore.dll")] public static extern int GetScaleFactorForMonitor(IntPtr monitor, out int scale);
-}
-'@
-$monitor = [DisplayScale]::MonitorFromPoint((New-Object ScalePoint), 1)
-[int]$scale = 0
-if ([DisplayScale]::GetScaleFactorForMonitor($monitor, [ref]$scale) -ne 0) { exit 1 }
-[Console]::Write($scale)
-'''
-    try:
-        result = subprocess.run(
-            [powershell, '-NoProfile', '-NonInteractive', '-EncodedCommand',
-             base64.b64encode(script.encode('utf-16le')).decode('ascii')],
-            capture_output=True, timeout=5, check=True)
-        windows_scale = int(result.stdout.strip()) / 100
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return
-    screen = app.primaryScreen()
-    if screen is None or not 1 <= windows_scale <= 5:
-        return
-    # QT_SCALE_FACTOR multiplies the native ratio, so account for WSLg scaling
-    # that is already present. Restart before creating any application windows;
-    # Qt reads this setting during startup. The explicit variable prevents a loop.
-    correction = windows_scale / screen.devicePixelRatio()
-    if abs(correction - 1) > .01:
-        os.environ['QT_SCALE_FACTOR'] = f'{correction:.6g}'
-        os.execv(sys.executable, [sys.executable, '-m', 'bjvnet.gui.app', *sys.argv[1:]])
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--environment", type=Path, default=TEMPLATE, help="환경 정의 JSON 파일")
@@ -1498,7 +1448,6 @@ def main():
     if os.environ.get("WSL_DISTRO_NAME") and os.environ.get("WAYLAND_DISPLAY"):
         os.environ.setdefault("QT_QPA_PLATFORM", "wayland")
     app = QApplication(sys.argv[:1])
-    _match_windows_scale(app)
     app.setApplicationName("bjVNet")
     # WSLg may have no Korean fonts even when Windows has them installed.
     if os.environ.get("WSL_DISTRO_NAME"):

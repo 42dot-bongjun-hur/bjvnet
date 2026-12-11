@@ -34,4 +34,4 @@ GUI의 **상태 확인** 또는 다음 CLI를 사용한다. CLI도 `status`로 �
 
 QNX는 호스트 TAP·주소·경로·NAT와 QEMU/게스트 네트워크 명령 생성을 검증한다. 실제 QNX 게스트의 echo는 SDK·이미지·드라이버·기동 환경이 필요하다. 현 실행 환경에는 qcc가 없어 QNX 빌드·게스트 부팅·게스트 NIC·echo는 미검증이다. Linux echo 성공을 QNX 성공으로 보고하지 않는다.
 
-실제 외부 Windows 클라이언트 경로도 별도 검증 대상이다. 자동 검사의 외부 NIC는 격리 namespace에 만든 dummy 장치다. Windows 네이티브 GUI와 모니터별 배율 전환은 검증하지 않았다.
+실제 외부 Windows 클라이언트 경로도 별도 검증 대상이다. 자동 검사의 외부 NIC는 격리 namespace에 만든 dummy 장치다. Windows 네이티브 GUI는 검증하지 않았다.
