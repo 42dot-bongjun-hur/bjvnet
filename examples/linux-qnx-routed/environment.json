@@ -4,7 +4,7 @@
   "name": "Linux / QNX routed network",
   "endpoint_output": {
     "target": "all",
-    "version": 2
+    "version": 3
   },
   "host": {
     "interface": "eth0",

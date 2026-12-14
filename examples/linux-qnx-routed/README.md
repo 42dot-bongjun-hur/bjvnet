@@ -7,11 +7,11 @@
 | Linux | 호스트 veth-uplink ↔ bjvnet-linux의 veth-up-dut | bjvnet-linux의 veth-down-dut ↔ bjvnet-peer의 veth-downlink |
 | QNX | 호스트 TAP tap-uplink → QEMU net0 → 게스트 vmx-uplink | bjvnet-peer의 TAP tap-downlink → QEMU net1 → 게스트 vmx-downlink |
 
-이 예제의 `endpoints.json`은 Linux와 QNX 접속 정보를 모두 제공합니다. v2의 `location`은 호스트 TAP을 `host`, QNX DUT를 `qnx_guest`로 표시합니다. Linux 배포용 접속 정보만 필요하면 **환경 편집 → 접속 정보 출력 대상 → Linux만**을 선택해 저장합니다.
+이 예제의 `endpoints.json`은 Linux와 QNX 접속 정보 v3을 제공합니다. 노드의 `ports`는 이름을 바꿔도 같은 ID로 접근할 수 있습니다. QNX VM의 Linux namespace와 상·하위 TAP ↔ 게스트 NIC 매핑은 `qnx.vm`에서 읽습니다. Linux 배포용 접속 정보만 필요하면 **환경 편집 → 접속 정보 출력 대상 → Linux만**을 선택해 저장합니다.
 
 주소는 상위 노드 `198.18.1.1/32`, 하위 노드 `198.18.2.1/24`, Peer `198.18.2.2/24`입니다. 호스트 송신·프로브는 `198.18.0.1/32`, `198.18.0.2/32`이며 TCP/UDP 예제 포트는 7000입니다. 처음 배치할 때만 GUI **환경 편집**에서 실행 호스트의 NIC와 외부 클라이언트 IP를 확인합니다. 샘플 값은 `host.interface=eth0`, `host.windows_ip=192.0.2.1`입니다. 값을 바꾸면 저장해 생성물을 갱신합니다. 앱이 쓸 주소와 포워딩 포트는 `endpoints.json`에 대상별로 표시됩니다.
 
-생성 스크립트는 echo 서버와 VM을 자동 실행하지 않습니다. 이 폴더의 [echo.c](echo.c)로 두 OS의 TCP/UDP를 확인합니다. QNX 이미지는 images/qnx-ifs.bin, images/qnx-disk.qcow2 위치를 기본으로 참고하며 프로젝트에 맞게 JSON에서 바꿉니다. 이미지·SDK는 포함하지 않습니다.
+생성 스크립트는 echo 서버와 VM을 자동 실행하지 않습니다. 이 폴더의 [echo.c](echo.c)로 두 OS의 TCP/UDP를 확인합니다. QNX 이미지와 VM 옵션은 VM을 실행하는 프로젝트가 지정합니다. 이미지·SDK는 포함하지 않습니다.
 
 Linux 상·하위 echo와 QNX 호스트 TAP 준비·반환은 자동 검증 대상입니다. QNX 게스트의 실제 NIC·echo 통신은 별도 검증 대상입니다.
 
@@ -64,7 +64,15 @@ qcc -std=c99 -Wall -Wextra examples/linux-qnx-routed/echo.c -o build/echo/echo-q
 ./examples/linux-qnx-routed/network.sh check qnx
 ```
 
-출력된 QEMU 참고 명령으로 준비한 VM을 별도로 부팅합니다. vmxnet3 드라이버와 vmx0/vmx1이 준비된 게스트에 이미 생성된 아래 설정 파일과 `echo-qnx` 바이너리를 전달합니다. 이 단계에서 bjVNet 패키지를 다시 실행할 필요는 없습니다.
+프로젝트가 준비한 IFS와 디스크 이미지의 경로를 지정해 QEMU를 실행합니다. 보조 파일이 두 TAP을 열어 QEMU의 NIC에 연결합니다. [지원하는 QEMU 옵션](../../docs/project-integration.md#qnx-vm-연결)
+
+```sh
+sudo -- python3 examples/linux-qnx-routed/network-support/qnx_vm.py -- qemu-system-x86_64 \
+  -accel tcg -m 512 -display none -serial stdio \
+  -kernel "$ifs_image" -drive "file=$disk_image,if=ide"
+```
+
+vmxnet3 드라이버와 vmx0/vmx1이 준비된 게스트에 아래 설정 파일과 `echo-qnx` 바이너리를 전달합니다.
 
 ```sh
 cp examples/linux-qnx-routed/network-support/guest-network.sh build/echo/guest-network.sh

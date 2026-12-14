@@ -52,7 +52,7 @@ echo C 소스는 Linux/QNX 공용이며, Linux에서 빌드·통신을 검증했
 
 GUI의 **프로젝트 폴더 만들기…**로 폴더를 선택하면 프로젝트 파일과 보조 폴더가 생깁니다.
 
-Linux만 쓰는 라우팅 프로젝트는 **환경 편집 → 접속 정보 출력 대상 → Linux만**으로 접속 정보의 범위를 좁힐 수 있습니다. 기존 실행기는 기본 v1 형식을 사용하고, 새 실행기는 위치를 명시한 v2 형식을 선택할 수 있습니다. [접속 정보 형식](docs/project-integration.md#설정-파일과-검증-범위)
+Linux만 쓰는 라우팅 프로젝트는 **환경 편집 → 접속 정보 출력 대상 → Linux만**으로 접속 정보의 범위를 좁힐 수 있습니다. 접속 정보 v3에서는 NIC 이름을 바꿔도 같은 포트 ID로 이름과 IP를 읽을 수 있습니다. QNX 대상의 VM namespace와 TAP·게스트 NIC·QEMU 매핑도 v3에서 제공합니다. [접속 정보 버전과 전환 방법](docs/project-integration.md#설정-파일과-검증-범위)
 
 ```text
 my-project/
@@ -103,7 +103,7 @@ IPv6·멀티캐스트·분할 IPv4 패킷의 재조립은 지원하지 않습니
 
 `NETWORK_READY`는 링크·주소와 필요한 경로·NAT 확인 결과입니다. `ECHO_OK`는 별도 프로그램으로 송수신한 바이트가 일치했다는 결과입니다. 앱·echo 서버·VM은 사용하는 프로젝트에서 실행합니다.
 
-QNX는 호스트 TAP 준비와 QEMU 기동 명령 생성을 지원합니다. vmxnet3 구성의 게스트 NIC·IP 설정도 생성합니다. 게스트 OS·드라이버·이미지·SDK는 사용자가 준비하며, 실제 VM의 NIC와 echo 통신은 아직 검증하지 않았습니다. [검증 방법과 한계](docs/network-examples.md)를 확인하세요.
+QNX는 호스트 TAP 준비와 QEMU 연결을 지원합니다. 프로젝트는 `python3 network-support/qnx_vm.py -- QEMU [옵션…]`으로 준비된 TAP을 자체 QEMU 명령에 연결할 수 있습니다. vmxnet3 구성의 게스트 NIC·IP 설정도 생성합니다. 게스트 OS·드라이버·이미지·SDK는 사용자가 준비하며, 실제 게스트의 NIC와 echo 통신은 아직 검증하지 않았습니다. [QNX 실행 계약](docs/project-integration.md#qnx-vm-연결) · [검증 방법과 한계](docs/network-examples.md)
 
 ## GUI 기능
 

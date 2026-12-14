@@ -67,17 +67,17 @@ if [[ $action == start ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
     check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
     check_support_file .bjvnet-generated 50dbc1fb3ef90939adf539dbf1d6e818e239288401caaa7758ce3f5d4716e5e8
-    check_support_file endpoints.json 2c42f31de331ea873bf3ec5b3bece985978eca18986a55b62e0f1fabc2de512f "$project_dir"
+    check_support_file endpoints.json 1098b9650dede552aa92aca33fe037662a59b3b182a15f310a6343121ee8d253 "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
-        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json 78aad3cfc9d4cac79e4b0e8ac04a854fb5273e1c030aab968ec6d677c1e3204a
+        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json fcba716869e91fde8dbaeeb1641332ecfe261ee6beb67efe1c035f60d23d41e6
     fi
 fi
 if [[ $action == check ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
     check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
-    check_support_file endpoints.json 2c42f31de331ea873bf3ec5b3bece985978eca18986a55b62e0f1fabc2de512f "$project_dir"
+    check_support_file endpoints.json 1098b9650dede552aa92aca33fe037662a59b3b182a15f310a6343121ee8d253 "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
-        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json 78aad3cfc9d4cac79e4b0e8ac04a854fb5273e1c030aab968ec6d677c1e3204a
+        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json fcba716869e91fde8dbaeeb1641332ecfe261ee6beb67efe1c035f60d23d41e6
     fi
 fi
 if (( EUID != 0 )); then

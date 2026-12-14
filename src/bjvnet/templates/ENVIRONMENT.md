@@ -6,11 +6,11 @@
 |---|---|
 | environment.json | 사용자 설정: 노드·NIC·주소·연결, 필요한 경우 QEMU 설정 |
 | edit-network.sh | 편집용: 이 폴더의 설정 파일을 bjVNet GUI에서 엽니다 |
-| endpoints.json | 자동 생성: 앱 실행기가 필요할 때 읽는 namespace·NIC·주소 |
+| endpoints.json | 자동 생성: 앱의 namespace·NIC·주소와 v3의 포트 ID·QNX 매핑 |
 | network.sh | 자동 생성: 네트워크 시작·읽기 전용 확인·종료. 직접 수정하지 않음 |
 | ENVIRONMENT.md | 프로젝트 적용 가이드 |
 | network-support/check.py | 자동 생성: 설정 변경·호스트 주소 충돌 검사 |
-| network-support/qnx_vm.py | Linux/QNX 구성에 생성: 호스트 TAP의 열린 FD를 QEMU에 전달 |
+| network-support/qnx_vm.py | Linux/QNX 구성에 생성: 프로젝트 QEMU 명령을 준비된 TAP에 연결 |
 | network-support/guest-network.sh | 지원하는 QNX NIC 구성에 생성: 게스트 주소·경로 설정 |
 
 보조 폴더의 `.bjvnet-generated`는 생성 파일 목록입니다. 생성 파일은 직접 수정하지 않습니다.
@@ -71,6 +71,17 @@ bjVNet은 네트워크 설정 생성기·뷰어이며, 서버·ECU 모델·VM의
 이미 준비된 망을 사용하는 프로젝트는 `check` 후 자신의 프로그램만 실행·종료하며 망 종료는 원래 관리 주체에 맡깁니다. `check` 성공은 소유권 인수가 아니고, 실패를 자동 `start`의 근거로 삼지 않습니다. `start` 실패 시 앱을 실행하거나 기존 망을 자동 종료하지 않습니다.
 
 프로젝트의 기존 설정은 앱 바이너리·실행 인자·시험 조건을 관리합니다. 스크립트만 호출하는 실행기는 JSON을 읽을 필요가 없습니다. 앱에 namespace·NIC·IP가 필요할 때는 `endpoints.json`에서 선택한 대상과 해당 노드의 값을 읽어 인자로 전달합니다. 네트워크 준비는 스크립트의 종료 코드로 판단합니다.
+
+접속 정보 v3은 `nodes[노드 ID].ports[포트 ID]`에서 `name`과 `addresses`를 제공합니다. 이름을 바꿔도 같은 포트 ID를 사용합니다. 기존 v1·v2 소비자는 `interfaces[이름]`을 사용합니다. GUI에서 접속 정보 버전을 선택하고 저장한 파일을 함께 배포합니다.
+
+QNX 망 준비 후 프로젝트가 QEMU를 실행하는 방법입니다. QEMU에 이미지·메모리·로그 등의 프로젝트 옵션을 전달합니다.
+
+```sh
+sudo -- python3 ./network-support/qnx_vm.py -- qemu-system-x86_64 \
+  -accel tcg -m 512 -kernel "$ifs_image" -drive "file=$disk_image,if=ide"
+```
+
+연결 CLI v1이 TAP·namespace·QEMU NIC를 적용합니다. `-netdev`, `-net`, `-nic`, 네트워크용 `-device`, `-readconfig`를 프로젝트 옵션에서 지정하지 않습니다. 캡처 옵션은 v3의 `qnx.vm.links.up.netdev` 또는 `down.netdev`를 참조할 수 있습니다. 자세한 형식과 이행 방법은 [프로젝트 연동 규칙](https://github.com/42dot-bongjun-hur/bjvnet/blob/main/docs/project-integration.md#qnx-vm-연결)을 참고하세요.
 
 네트워크 생성 코드를 프로젝트 스크립트에 중복 작성하지 않습니다. 실패·중단 때도 같은 종료 순서를 따릅니다. 소유하지 않은 프로세스나 망은 인수하거나 종료하지 않습니다.
 

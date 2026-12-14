@@ -12,6 +12,7 @@ import os
 from .config import TEMPLATE, _environment_json, load_environment, shell_values, validate_environment
 from .graph import plan_network
 from .internal.check import configuration_digest
+from .internal.qnx_vm import _qemu_network_options
 PACKAGE = Path(__file__).resolve().parent
 _PROJECT_MARKER = re.compile(r'^# [^\n]+: project network$', re.MULTILINE)
 
@@ -149,23 +150,25 @@ def _graph(document):
             'release': '\n'.join([*checks, *remove, *reversed(delete)])}
 
 
-def qemu_command(document, base, state):
+def _qemu_options(document, base, state, network_options=()):
     values = shell_values(document, base)
     execution = document['execution']['qnx']
     state = Path(state)
-    # QEMU owns the inherited TAP FDs. qnx_vm.py replaces these two tokens.
     command = [execution['emulator'], '-name', document['nodes']['qnx'], '-accel', execution['accel'],
                '-smp', str(execution['cpus']), '-m', str(execution['memory_mb']), '-display', 'none', '-no-reboot',
                '-kernel', values['LAB_QNX_KERNEL'], '-drive', f"file={values['LAB_QNX_DISK']},if=ide"]
-    for side, token in (('up', '@UPPER_TAP_FD@'), ('down', '@LOWER_TAP_FD@')):
-        value = document['network']['qnx'][side]
-        command += ['-netdev', f"tap,id={value['netdev']},fd={token}",
-                    '-device', f"{value['model']},netdev={value['netdev']},mac={value['mac']}"]
     run = state / 'current-run'
     run_dir = Path(run.read_text().strip()) if run.exists() else state / '<run>'
-    return command + ['-monitor', f'unix:{state}/monitor.sock,server=on,wait=off',
+    return [*command, *network_options, '-monitor', f'unix:{state}/monitor.sock,server=on,wait=off',
                       '-chardev', f'socket,id=console,path={state}/console.sock,server=on,wait=off,logfile={run_dir}/console.log',
                       '-serial', 'chardev:console', '-daemonize', '-pidfile', str(state / 'vm.pid')]
+
+
+def qemu_command(document, base, state):
+    # Keep the tool CLI's reference output. The bundle launcher supplies real FDs.
+    ports = document['network']['qnx']
+    return _qemu_options(document, base, state, _qemu_network_options(
+        (ports['up'], ports['down']), ('@UPPER_TAP_FD@', '@LOWER_TAP_FD@')))
 
 
 def guest_network(document):
@@ -191,12 +194,11 @@ def guest_network(document):
 
 
 def _qemu(document):
-    qemu = qemu_command(document, Path('/@PROJECT@'), Path('/@STATE@'))
+    qemu = _qemu_options(document, Path('/@PROJECT@'), Path('/@STATE@'))
     emulator = document['execution']['qnx']['emulator']
     if '/' in emulator and not Path(emulator).is_absolute():
         qemu[0] = '@PROJECT@/' + emulator
-    command = ['python3', '@STATE@/support/qnx_vm.py', document['nodes']['qnx'], document['nodes']['peer'],
-               document['network']['qnx']['up']['tap'], document['network']['qnx']['down']['tap'], *qemu]
+    command = ['python3', '@STATE@/support/qnx_vm.py', '--', *qemu]
     arguments = []
     for argument in command:
         argument = argument.replace('/@STATE@/<run>', '@RUN@').replace('/@STATE@', '@STATE@').replace('/@PROJECT@', '@PROJECT@')
@@ -225,50 +227,75 @@ def _write(path, text, mode):
         Path(pending).unlink(missing_ok=True)
 
 
+def _endpoint_node(namespace, ports, version):
+    if version == 1:
+        location = {'namespace': namespace}
+    elif namespace:
+        location = {'location': 'linux_namespace', 'namespace': namespace}
+    else:
+        location = {'location': 'qnx_guest' if namespace is None else 'host'}
+    if version == 3:
+        return {**location, 'ports': ports}
+    return {**location, 'interfaces': {port['name']: port['addresses'] for port in ports.values()}}
+
+
+def _routed_endpoints(document, target, version):
+    network = document['network']
+    ports = network[target]
+    addresses = network['addresses']
+    if target == 'linux':
+        upper, lower, dut_up, dut_down = (ports[key] for key in ('router', 'peer', 'up', 'down'))
+        namespace = document['nodes']['linux']
+    else:
+        upper, lower = (ports[side]['tap'] for side in ('up', 'down'))
+        dut_up, dut_down = (ports[side]['nic'] for side in ('up', 'down'))
+        namespace = None
+
+    def port(name, address):
+        return {'name': name, 'addresses': [addresses[address]['ip']]}
+
+    data = {'nodes': {
+        'host': _endpoint_node('', {'router': port(upper, 'snat')}, version),
+        'dut': _endpoint_node(namespace, {'up': port(dut_up, 'dut_up'), 'down': port(dut_down, 'dut_down')}, version),
+        'peer': _endpoint_node(document['nodes']['peer'], {'peer-port': port(lower, 'peer')}, version),
+    }, 'forwarded_ports': {'tcp': network['tcp_port'], 'udp': network['udp_port']}}
+    if target == 'qnx' and version == 3:
+        data['vm'] = {
+            'namespace': document['nodes']['qnx'],
+            'links': {
+                side: {
+                    'tap': {'node': node_id, 'port': port_id},
+                    'guest': {'node': 'dut', 'port': side},
+                    **{key: ports[side][key] for key in ('netdev', 'model', 'mac')},
+                }
+                for side, node_id, port_id in (('up', 'host', 'router'), ('down', 'peer', 'peer-port'))
+            },
+        }
+    return data
+
+
 def _project_endpoints(document):
     output = document.get('endpoint_output', {'target': 'all', 'version': 1})
     version = output['version']
-
-    def node(namespace, interfaces):
-        if version == 1:
-            return {'namespace': namespace, 'interfaces': interfaces}
-        if namespace:
-            return {'location': 'linux_namespace', 'namespace': namespace, 'interfaces': interfaces}
-        return {'location': 'qnx_guest' if namespace is None else 'host', 'interfaces': interfaces}
-
     data = {
         '_note': ('자동 생성한 접속 정보입니다. environment.json을 수정한 뒤 GUI에서 저장하면 '
                   '이 파일과 network.sh, network-support/가 함께 갱신됩니다. 이 파일은 읽기 전용으로 사용하세요.'),
         'format': f'bjvnet-endpoints-v{version}',
     }
     if document['schema_version'] == 2:
-        nodes = {key: node(value['namespace'], {}) for key, value in document['nodes'].items()}
-        for port in document['ports'].values():
-            nodes[port['node']]['interfaces'][port['name']] = [
+        ports = {key: {} for key in document['nodes']}
+        for port_id, port in document['ports'].items():
+            ports[port['node']][port_id] = {'name': port['name'], 'addresses': [
                 str(IPv4Interface(address).ip) for address in port['addresses']
-            ]
-        data['linux'] = {'nodes': nodes}
+            ]}
+        data['linux'] = {'nodes': {
+            node_id: _endpoint_node(node['namespace'], ports[node_id], version)
+            for node_id, node in document['nodes'].items()
+        }}
     else:
-        network = document['network']
-        addresses = {role: value['ip'] for role, value in network['addresses'].items()}
         targets = ('linux', 'qnx') if output['target'] == 'all' else (output['target'],)
         for target in targets:
-            links = network[target]
-            if target == 'linux':
-                upper, lower, dut_up, dut_down = (links[key] for key in ('router', 'peer', 'up', 'down'))
-                namespace = document['nodes']['linux']
-            else:
-                upper, lower = (links[key]['tap'] for key in ('up', 'down'))
-                dut_up, dut_down = (links[key]['nic'] for key in ('up', 'down'))
-                namespace = None
-            data[target] = {
-                'nodes': {
-                    'host': node('', {upper: [addresses['snat']]}),
-                    'dut': node(namespace, {dut_up: [addresses['dut_up']], dut_down: [addresses['dut_down']]}),
-                    'peer': node(document['nodes']['peer'], {lower: [addresses['peer']]}),
-                },
-                'forwarded_ports': {'tcp': network['tcp_port'], 'udp': network['udp_port']},
-            }
+            data[target] = _routed_endpoints(document, target, version)
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
 
 
@@ -302,6 +329,8 @@ def _render_network(document, source, target, destination, *, endpoints=None):
     qemu = ''
     if document['schema_version'] == 1:
         support['qnx_vm.py'] = (PACKAGE / 'internal/qnx_vm.py').read_text()
+        qnx = _routed_endpoints(document, 'qnx', 3)
+        support['qnx-network.json'] = json.dumps({key: qnx[key] for key in ('nodes', 'vm')}, indent=2) + '\n'
         if all(port['model'] == 'vmxnet3' for port in document['network']['qnx'].values()):
             support['guest-network.sh'] = guest_network(document)
         qemu = 'if [[ $target == qnx ]]; then\n' + _qemu(document) + '\nfi'
@@ -340,7 +369,7 @@ def _publish(parent, files, support_name):
     """Publish a generated bundle, restoring every changed file on failure."""
     support = parent / support_name
     marker = support / '.bjvnet-generated'
-    known = {'check.py', 'qnx_vm.py', 'guest-network.sh', 'udp_relay.py', 'udp-relays.json'}
+    known = {'check.py', 'qnx_vm.py', 'qnx-network.json', 'guest-network.sh', 'udp_relay.py', 'udp-relays.json'}
     previous = set()
     if support.is_symlink() or (support.exists() and not support.is_dir()):
         raise FileExistsError('기존 보조 경로를 변경하지 않습니다: ' + str(support))
@@ -437,7 +466,8 @@ def save_project(path, document=None, *, overwrite=False):
         raise FileExistsError('endpoints.json의 심볼릭 링크는 갱신하지 않습니다')
     if endpoints_path.exists():
         try:
-            if json.loads(endpoints_path.read_text())['format'] not in ('bjvnet-endpoints-v1', 'bjvnet-endpoints-v2'):
+            if json.loads(endpoints_path.read_text())['format'] not in (
+                    'bjvnet-endpoints-v1', 'bjvnet-endpoints-v2', 'bjvnet-endpoints-v3'):
                 raise ValueError('unknown endpoint format')
         except (OSError, ValueError, TypeError, KeyError) as exc:
             raise FileExistsError('기존 endpoints.json은 bjVNet 생성물이 아닙니다') from exc

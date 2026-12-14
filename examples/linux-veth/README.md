@@ -9,7 +9,7 @@ net0 · 198.18.0.1/30 ─────── veth ─────── net0 · 1
 
 프로젝트 적용 방법은 [ENVIRONMENT.md](ENVIRONMENT.md), 처음부터 순서대로 진행하려면 [따라 하기 가이드](../../docs/user-guide.md)를 참고하세요.
 
-`endpoints.json`은 Linux 접속 정보만 담습니다. 두 노드 모두 `location: "linux_namespace"`와 각자의 namespace 이름을 표시합니다.
+`endpoints.json`은 Linux 접속 정보 v3을 담습니다. 두 노드의 namespace와 `left-port`, `right-port`의 포트 ID를 사용할 수 있습니다. 예를 들어 오른쪽 노드의 포트 이름과 IPv4 주소는 `linux.nodes.right.ports["right-port"]`에서 읽습니다.
 
 ## 망 시작
 

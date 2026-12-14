@@ -41,6 +41,6 @@ GUI의 **상태 확인** 또는 다음 CLI를 사용한다. GUI는 자원 부재
 
 망 실행 호스트는 Linux이며 Windows에서는 WSL2가 필요하다. Windows 네이티브와 macOS의 망 실행은 지원하지 않는다. QNX는 Linux/QEMU 안의 게스트 대상이며 QNX 호스트용 GUI·실행기를 제공하지 않는다.
 
-QNX는 호스트 TAP·주소·경로·NAT와 QEMU/게스트 네트워크 명령 생성을 검증한다. 실제 QNX 게스트의 echo는 SDK·이미지·드라이버·기동 환경이 필요하다. 현 실행 환경에는 qcc가 없어 QNX 빌드·게스트 부팅·게스트 NIC·echo는 미검증이다. Linux echo 성공을 QNX 성공으로 보고하지 않는다.
+QNX는 호스트 TAP·주소·경로·NAT와 QEMU/게스트 네트워크 명령 생성을 검증한다. 격리 환경에서 GUI로 이름과 MAC을 바꾼 생성 폴더를 사용해, 부팅 전 정지 상태의 QEMU에 두 TAP을 연결하고 캡처 파일 생성과 QMP 종료를 확인했다. QEMU가 실행되는 동안에는 망 종료를 거절했고 QEMU 종료 후에는 망이 정리됐다. 실제 QNX 빌드·게스트 부팅·게스트 NIC·echo는 미검증이다. SDK·이미지·드라이버·기동 환경이 필요하다.
 
 실제 외부 Windows 클라이언트 경로도 별도 검증 대상이다. 자동 검사의 외부 NIC는 격리 namespace에 만든 dummy 장치다. Windows 네이티브 GUI는 검증하지 않았다.

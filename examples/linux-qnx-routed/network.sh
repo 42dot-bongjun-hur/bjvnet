@@ -66,20 +66,21 @@ check_support_file() {
 if [[ $action == start ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
     check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
-    check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
+    check_support_file qnx_vm.py 0243948426f1b3f291389004d179768f96f76416da4844db7868074268b9dc64
+    check_support_file qnx-network.json d4199920846f28f3be6691c43e1c1cf1e8066ba605eabb2982e1612ae0bdba52
     check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
-    check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9
-    check_support_file endpoints.json dbdcd8e89845b917885a908b92559f7c36c7db490b6625009b9290c95f1f12fd "$project_dir"
+    check_support_file .bjvnet-generated 27d029e8568c9a4bf112589caaa4a6a394e7e8fcdad0808dcc297519b6174a37
+    check_support_file endpoints.json 20d0e231beb6d3a02be80c329a17a881577dcf20ea82afc1852ba390226fdcf2 "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
-        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json b52669d59b30a0a6501965b44c785d9ca4882df24a1b9bfc88181d4e3c9a8cc9
+        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json 246e4595d9d9d3fdb90760a2e1752979e3d0b77ef21cb8be113aa98046dca64b
     fi
 fi
 if [[ $action == check ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
     check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
-    check_support_file endpoints.json dbdcd8e89845b917885a908b92559f7c36c7db490b6625009b9290c95f1f12fd "$project_dir"
+    check_support_file endpoints.json 20d0e231beb6d3a02be80c329a17a881577dcf20ea82afc1852ba390226fdcf2 "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
-        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json b52669d59b30a0a6501965b44c785d9ca4882df24a1b9bfc88181d4e3c9a8cc9
+        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json 246e4595d9d9d3fdb90760a2e1752979e3d0b77ef21cb8be113aa98046dca64b
     fi
 fi
 if (( EUID != 0 )); then
@@ -255,14 +256,15 @@ done
 cp -- "$script" "$lab/definition.sh"
 chmod 700 "$lab/definition.sh"
 mkdir -p "$lab/support"
-for name in check.py qnx_vm.py guest-network.sh .bjvnet-generated; do
+for name in check.py qnx_vm.py qnx-network.json guest-network.sh .bjvnet-generated; do
     cp -- "$support_dir/$name" "$lab/support/$name"
 done
 support_dir="$lab/support"
     check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
-    check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
+    check_support_file qnx_vm.py 0243948426f1b3f291389004d179768f96f76416da4844db7868074268b9dc64
+    check_support_file qnx-network.json d4199920846f28f3be6691c43e1c1cf1e8066ba605eabb2982e1612ae0bdba52
     check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
-    check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9
+    check_support_file .bjvnet-generated 27d029e8568c9a4bf112589caaa4a6a394e7e8fcdad0808dcc297519b6174a37
 readlink /proc/self/ns/net > "$lab/netns"
 readlink /proc/self/ns/mnt > "$lab/mntns"
 printf '%s\n' "$target" > "$lab/target"
@@ -289,7 +291,7 @@ cat > "$run_dir/environment.json" <<'BJVNET_DEFINITION'
   "name": "Linux / QNX routed network",
   "endpoint_output": {
     "target": "all",
-    "version": 2
+    "version": 3
   },
   "host": {
     "interface": "eth0",
@@ -437,10 +439,7 @@ echo "QNX 게스트 설정: $lab/support/guest-network.sh (NIC 드라이버 준�
 qemu_command=(
     python3
     "$lab"/support/qnx_vm.py
-    bjvnet-qnx
-    bjvnet-peer
-    tap-uplink
-    tap-downlink
+    --
     qemu-system-x86_64
     -name
     bjvnet-qnx
@@ -457,14 +456,6 @@ qemu_command=(
     "$project_dir"/images/qnx-ifs.bin
     -drive
     file="$project_dir"/images/qnx-disk.qcow2,if=ide
-    -netdev
-    tap,id=net0,fd=@UPPER_TAP_FD@
-    -device
-    vmxnet3,netdev=net0,mac=02:00:00:00:0d:0a
-    -netdev
-    tap,id=net1,fd=@LOWER_TAP_FD@
-    -device
-    vmxnet3,netdev=net1,mac=02:00:00:00:0d:0b
     -monitor
     unix:"$lab"/monitor.sock,server=on,wait=off
     -chardev

@@ -40,7 +40,7 @@ def validate_environment(document):
             targets = ('all', 'linux') if document.get('schema_version') == 2 else ('all', 'linux', 'qnx')
             if output['target'] not in targets:
                 raise ValueError('/endpoint_output/target: 지원하는 값은 ' + ', '.join(targets))
-            _integer(output['version'], 1, 2, '/endpoint_output/version')
+            _integer(output['version'], 1, 3, '/endpoint_output/version')
     base = ({key: value for key, value in document.items() if key not in ('udp_relays', 'endpoint_output')}
             if isinstance(document, dict) else document)
     if isinstance(document, dict) and type(document.get('schema_version')) is int and document['schema_version'] == 2:

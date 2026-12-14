@@ -10,7 +10,7 @@
 
 ## 구현 경계
 
-- 대상 프로젝트의 공식 실행 연결점은 생성 폴더의 network.sh start/check/stop과 선택적으로 읽는 endpoints.json이다. GUI 상주·bjVNet 패키지 import/실행·공유 가상환경을 요구하지 않는다. 고객의 앱·테스트 설정은 고객이 관리한다. 쓸 namespace·IP가 필요할 때만 endpoints.json의 해당 값만 읽는다.
+- 대상 프로젝트의 공식 실행 연결점은 생성 폴더의 network.sh start/check/stop, 선택적으로 읽는 endpoints.json, QNX 연결용 network-support/qnx_vm.py다. GUI 상주·bjVNet 패키지 import/실행·공유 가상환경을 요구하지 않는다. 앱·테스트 설정은 고객이 관리하고, 앱이 사용할 네트워크 값만 endpoints.json에서 읽는다.
 - 신규 네트워크 기능은 생성물의 독립 실행 경로에 반영한다. 기존 bjvnet start/stop 등 도구 CLI를 신규 소비자의 실행 계약으로 확장하지 않으며, 호환 경로 제거는 별도 검토한다. 상태 파일·로그·내부 보조 파일 인자를 소비자 API로 만들지 않는다.
 - 프로젝트가 망을 시작하는 경우와 이미 준비된 망을 사용하는 경우를 구분한다. check 성공은 소유권 인수가 아니고 실패는 자동 start의 근거가 아니다. 앱·VM과 그 종료는 소비 프로젝트가 소유한다.
 - 생성기의 네트워크 설정 원본은 environment.json 하나다. GUI 저장 시 network.sh·endpoints.json·network-support/를 함께 갱신한다. 실행 배포에는 이 세 항목을 함께 포함하고 environment.json은 GUI 편집용으로 관리한다. 파일 개수보다 읽기 쉬운 실제 소스 파일을 우선한다.
@@ -19,7 +19,7 @@
 - 소비 프로젝트나 사용자가 생성한 network.sh의 시작·종료를 호출한다. GUI에는 저장·생성·읽기 전용 조회와 직접 명령을 입력하는 터미널을 제공한다.
 - 선택적 udp_relays는 범용 IPv4 UDP 방송 복제 설정이다. 포트·응용 프로토콜에 종속되지 않으며 수신 namespace·인터페이스·유니캐스트 목적지만 지정한다. 생성 스크립트가 소유 중계 프로세스의 준비·정상 종료·실패 정리를 맡고, 타 프로세스는 종료하지 않는다.
 - network.sh는 start/check/stop을 제공한다. check는 생성 정의와 배포 파일을 확인하고 편집용 JSON이 있으면 그 일치도 확인한 뒤 namespace·UP·IP·필수 경로/NAT만 읽기 전용 확인하며 상태 파일·앱·중계 프로세스를 만들지 않는다. 관리자 인증은 터미널에서 받는다. 앱·echo 서버·VM을 자동 실행하지 않는다.
-- QNX는 호스트 TAP 준비와 QEMU 명령 생성까지다. vmxnet3의 게스트 네트워크 설정은 생성하되 드라이버·이미지·SDK·실제 VM은 프로젝트가 준비한다. 호스트 성공과 게스트 성공을 구분한다.
+- QNX는 호스트 TAP 준비와 프로젝트가 제공한 QEMU 명령에 네트워크 연결을 적용한다. vmxnet3의 게스트 네트워크 설정은 생성하며 드라이버·이미지·SDK·VM 실행과 종료는 프로젝트가 관리한다. 호스트 성공과 게스트 성공을 구분한다.
 - Linux namespace의 veth와 QNX 게스트의 TAP 연결을 구분한다. net0/net1은 QEMU 매핑이다. 독립 bridge·라우터 namespace를 임의로 추가하지 않는다.
 - JSON은 데이터로 검증한다. 셸로 실행하거나 source해서 읽지 않는다. 변수 출력에는 검증된 키와 셸 인용을 사용한다.
 - 파일 구성·실행 기록·현재 관측 상태를 구분한다. 과거 READY나 PID 파일만으로 실행 중이라 하지 않는다. 미조회 대상은 조회하지 않음으로 표시한다.

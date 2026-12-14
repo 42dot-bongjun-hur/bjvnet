@@ -4,7 +4,7 @@
   "name": "new-project",
   "endpoint_output": {
     "target": "linux",
-    "version": 2
+    "version": 3
   },
   "nodes": {
     "left": {

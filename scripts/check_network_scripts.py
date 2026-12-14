@@ -343,9 +343,13 @@ def inside(output, outer):
             arguments = shlex.split(command)
             assert arguments[:3] == ['sudo', '--', 'python3']
             assert Path(arguments[3]).is_file()
-            assert document['network']['qnx']['up']['tap'] in arguments
-            assert document['network']['qnx']['down']['tap'] in arguments
-            assert '-netdev' in arguments and '-kernel' in arguments
+            assert arguments[4] == '--' and '-kernel' in arguments
+            assert '-netdev' not in arguments
+            mapping = json.loads(Path(arguments[3]).with_name('qnx-network.json').read_text())
+            for side in ('up', 'down'):
+                link = mapping['vm']['links'][side]
+                tap = mapping['nodes'][link['tap']['node']]['ports'][link['tap']['port']]['name']
+                assert tap == document['network']['qnx'][side]['tap']
             assert not (state / 'vm.pid').exists()
             # Re-saving a different guest setup cannot change the running bundle's copy.
             from bjvnet.network_script import export_network_script

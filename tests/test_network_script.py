@@ -2,10 +2,12 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 from bjvnet.config import load_environment
 from bjvnet.network_script import export_network_script, guest_network, save_project
@@ -65,6 +67,12 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertIn('"$project_dir"/missing/ifs.bin', text)
         self.assertIn('custom-net1', text)
         support = self.path.with_name(self.path.stem + '-support')
+        attachment = json.loads((support / 'qnx-network.json').read_text())
+        self.assertEqual(attachment['vm']['links']['down']['netdev'], 'custom-net1')
+        reference = text.split('qemu_command=(', 1)[1].split('\n)', 1)[0]
+        self.assertIn('/support/qnx_vm.py\n    --\n', reference)
+        self.assertNotIn('@LOWER_TAP_FD@', reference)
+        self.assertNotIn('-netdev', reference)
         self.assertEqual((support / 'qnx_vm.py').read_text(),
                          (ROOT / 'src/bjvnet/internal/qnx_vm.py').read_text())
         self.assertEqual((support / 'guest-network.sh').read_text(), guest_network(document))
@@ -158,6 +166,47 @@ class NetworkScriptTests(unittest.TestCase):
         document['network']['qnx']['up']['model'] = 'e1000'
         with self.assertRaisesRegex(ValueError, 'vmxnet3'):
             guest_network(document)
+
+    def test_graph_endpoint_port_id_survives_interface_rename(self):
+        path = self.folder / 'environment.json'
+        document = load_environment(ROOT / 'examples/linux-veth/environment.json')
+        save_project(path, document)
+        document['ports']['right-port']['name'] = 'app-link'
+        save_project(path, document, overwrite=True)
+        output = json.loads(path.with_name('endpoints.json').read_text())
+        self.assertEqual(output['format'], 'bjvnet-endpoints-v3')
+        self.assertEqual(output['linux']['nodes']['right']['ports']['right-port'],
+                         {'name': 'app-link', 'addresses': ['198.18.0.2']})
+
+    def test_qnx_launcher_closes_taps_on_attach_or_exec_failure(self):
+        path = self.folder / 'environment.json'
+        save_project(path, load_environment(ROOT / 'examples/linux-qnx-routed/environment.json'))
+        support = self.folder / 'network-support'
+        launch = runpy.run_path(str(support / 'qnx_vm.py'))['_launch']
+        attachment = json.loads((support / 'qnx-network.json').read_text())
+        for failure in ('attach', 'exec'):
+            with self.subTest(failure=failure):
+                system = SimpleNamespace(
+                    O_RDWR=os.O_RDWR, O_CLOEXEC=os.O_CLOEXEC,
+                    open=Mock(side_effect=[11, 12]), close=Mock(), set_inheritable=Mock(),
+                    execvp=Mock(side_effect=FileNotFoundError('missing QEMU')),
+                )
+                io = Mock(side_effect=[None, OSError('TAP busy')] if failure == 'attach' else None)
+                enter = Mock()
+                with patch.dict(launch.__globals__, {
+                    'os': system, 'fcntl': SimpleNamespace(ioctl=io),
+                    'socket': SimpleNamespace(if_nametoindex=lambda _: 2), '_enter_namespace': enter,
+                }):
+                    with self.assertRaises(OSError):
+                        launch(attachment, ['qemu', '-m', '512'])
+                self.assertEqual(system.close.call_args_list, [call(12), call(11)])
+                if failure == 'attach':
+                    system.execvp.assert_not_called()
+                    system.set_inheritable.assert_not_called()
+                else:
+                    self.assertEqual(enter.call_args.args[1], attachment['vm']['namespace'])
+                    self.assertEqual(system.set_inheritable.call_args_list, [call(11, True), call(12, True)])
+                    self.assertEqual(system.execvp.call_args.args[1][-2:], ['-m', '512'])
 
     def test_default_project_and_cli_have_no_application_contract(self):
         path = self.folder / 'network/environment.json'
@@ -287,7 +336,7 @@ class NetworkScriptTests(unittest.TestCase):
             tool = tools / name
             tool.write_text('#!/bin/sh\necho UNEXPECTED_COMMAND >&2\nexit 99\n')
             tool.chmod(0o755)
-        for name in ('check.py', 'qnx_vm.py', 'guest-network.sh', '.bjvnet-generated'):
+        for name in ('check.py', 'qnx_vm.py', 'qnx-network.json', 'guest-network.sh', '.bjvnet-generated'):
             helper = path.parent / 'network-support' / name
             original = helper.read_bytes()
             for modified in (False, True):
@@ -328,6 +377,7 @@ class NetworkScriptTests(unittest.TestCase):
         linux = load_environment(ROOT / 'examples/linux-veth/environment.json')
         save_project(path, linux, overwrite=True)
         self.assertFalse((support / 'qnx_vm.py').exists())
+        self.assertFalse((support / 'qnx-network.json').exists())
         self.assertEqual(user.read_text(), 'keep this file\n')
         self.assertTrue((support / 'check.py').is_file())
 
@@ -348,7 +398,7 @@ class NetworkScriptTests(unittest.TestCase):
         qnx = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
         linux = load_environment(ROOT / 'examples/linux-veth/environment.json')
         for existing in (False, True):
-            for failed_name in ('check.py', 'qnx_vm.py', 'guest-network.sh', '.bjvnet-generated'):
+            for failed_name in ('check.py', 'qnx_vm.py', 'qnx-network.json', 'guest-network.sh', '.bjvnet-generated'):
                 folder = self.folder / (str(existing) + failed_name)
                 path = folder / 'environment.json'
                 folder.mkdir()

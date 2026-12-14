@@ -542,6 +542,35 @@ class NativeTests(unittest.TestCase):
         output.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(self.root / ENV, output / 'gui-environment.json')
 
+    def test_gui_regenerates_the_same_qnx_port_ids_with_new_tap_nic_and_mac(self):
+        original = json.loads((REFERENCE.parent / 'endpoints.json').read_text())['qnx']
+        def edit():
+            editor = self.app.activeModalWidget()
+            editor.endpoint_version.setCurrentIndex(editor.endpoint_version.findData(3))
+            for key, value in {'tap': 'gui-tap', 'nic': 'gui-guest', 'netdev': 'gui-net0',
+                               'mac': '02:00:00:00:00:44'}.items():
+                editor.fields[('network', 'qnx', 'up', key)][0].setText(1, value)
+            editor.fields[('nodes', 'qnx')][0].setText(1, 'gui-qnx')
+            editor.apply()
+        QTimer.singleShot(0, edit)
+        self.window.edit_action.trigger()
+        self.assertTrue(self.window.dirty)
+        self.assertTrue(self.window.save())
+
+        endpoints = json.loads((self.root / 'endpoints.json').read_text())['qnx']
+        link = endpoints['vm']['links']['up']
+        for side in ('tap', 'guest'):
+            self.assertEqual(link[side], original['vm']['links']['up'][side])
+        self.assertEqual(endpoints['nodes']['host']['ports']['router']['name'], 'gui-tap')
+        self.assertEqual(endpoints['nodes']['dut']['ports']['up']['name'], 'gui-guest')
+        self.assertEqual((link['netdev'], link['mac']), ('gui-net0', '02:00:00:00:00:44'))
+        self.assertEqual(endpoints['vm']['namespace'], 'gui-qnx')
+        support = self.root / 'network-support'
+        attachment = json.loads((support / 'qnx-network.json').read_text())
+        self.assertEqual(attachment['vm'], endpoints['vm'])
+        self.assertEqual(attachment['nodes'], endpoints['nodes'])
+        self.assertIn('ifconfig vmx0 name gui-guest', (support / 'guest-network.sh').read_text())
+
     def test_invalid_edit_is_rejected_and_cancel_keeps_document(self):
         original = self.window.snapshot['document']
         dialog = EnvironmentEditor(original, self.window)

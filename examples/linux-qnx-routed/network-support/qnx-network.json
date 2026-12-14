@@ -1,0 +1,75 @@
+{
+  "nodes": {
+    "host": {
+      "location": "host",
+      "ports": {
+        "router": {
+          "name": "tap-uplink",
+          "addresses": [
+            "198.18.0.1"
+          ]
+        }
+      }
+    },
+    "dut": {
+      "location": "qnx_guest",
+      "ports": {
+        "up": {
+          "name": "vmx-uplink",
+          "addresses": [
+            "198.18.1.1"
+          ]
+        },
+        "down": {
+          "name": "vmx-downlink",
+          "addresses": [
+            "198.18.2.1"
+          ]
+        }
+      }
+    },
+    "peer": {
+      "location": "linux_namespace",
+      "namespace": "bjvnet-peer",
+      "ports": {
+        "peer-port": {
+          "name": "tap-downlink",
+          "addresses": [
+            "198.18.2.2"
+          ]
+        }
+      }
+    }
+  },
+  "vm": {
+    "namespace": "bjvnet-qnx",
+    "links": {
+      "up": {
+        "tap": {
+          "node": "host",
+          "port": "router"
+        },
+        "guest": {
+          "node": "dut",
+          "port": "up"
+        },
+        "netdev": "net0",
+        "model": "vmxnet3",
+        "mac": "02:00:00:00:0d:0a"
+      },
+      "down": {
+        "tap": {
+          "node": "peer",
+          "port": "peer-port"
+        },
+        "guest": {
+          "node": "dut",
+          "port": "down"
+        },
+        "netdev": "net1",
+        "model": "vmxnet3",
+        "mac": "02:00:00:00:0d:0b"
+      }
+    }
+  }
+}

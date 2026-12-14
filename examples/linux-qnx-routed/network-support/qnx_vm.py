@@ -1,55 +1,98 @@
-"""WSL/Peer의 TAP을 열어 QNX namespace에서 실행할 QEMU에 FD 수명을 넘긴다."""
+"""Attach the generated QNX network to a project's QEMU command."""
 import argparse
+from contextlib import ExitStack
 import ctypes
 import fcntl
+import json
 import os
 from pathlib import Path
+import re
 import socket
 import struct
 import sys
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('qnx_namespace')
-    parser.add_argument('peer_namespace')
-    parser.add_argument('upper_tap')
-    parser.add_argument('lower_tap')
-    parser.add_argument('command', nargs=argparse.REMAINDER)
-    args = parser.parse_args()
-    if not args.command:
-        parser.error('QEMU 명령이 필요합니다.')
+def _qemu_network_options(links, descriptors):
+    options = []
+    for link, descriptor in zip(links, descriptors, strict=True):
+        options += ['-netdev', f"tap,id={link['netdev']},fd={descriptor}",
+                    '-device', f"{link['model']},netdev={link['netdev']},mac={link['mac']}"]
+    return options
+
+
+def _validate_options(options):
+    for index, option in enumerate(options):
+        name, equals, value = option.partition('=')
+        name = name.removeprefix('-') if name.startswith('--') else name
+        if name in ('-net', '-netdev', '-nic', '-readconfig'):
+            raise ValueError(f'{name}: QEMU 네트워크는 생성된 연결 설정에서 지정합니다')
+        if name == '-device':
+            if not equals:
+                value = options[index + 1] if index + 1 < len(options) else ''
+            properties = json.loads(value) if value.lstrip().startswith('{') else dict(
+                entry.split('=', 1) for entry in value.split(',') if '=' in entry)
+            if {'netdev', 'mac'} & properties.keys():
+                raise ValueError('-device의 netdev/mac은 생성된 연결 설정에서 지정합니다')
+
+
+def _enter_namespace(libc, name):
+    if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}', name):
+        raise ValueError('Linux namespace 이름이 올바르지 않습니다')
+    with (Path('/run/netns') / name).open('rb') as network:
+        # Python 3.10 has no os.setns. Open TAP FDs survive the switch.
+        if libc.setns(network.fileno(), 0x40000000) != 0:  # CLONE_NEWNET
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), name)
+
+
+def _launch(network, command):
     libc = ctypes.CDLL(None, use_errno=True)
     libc.setns.argtypes = [ctypes.c_int, ctypes.c_int]
     libc.setns.restype = ctypes.c_int
-    taps = []
+    vm = network['vm']
+    links = [vm['links'][side] for side in ('up', 'down')]
+    with ExitStack() as stack:
+        descriptors = []
+        for side, link in zip(('up', 'down'), links, strict=True):
+            ref = link['tap']
+            node = network['nodes'][ref['node']]
+            if side == 'down':
+                _enter_namespace(libc, node['namespace'])
+            elif node['location'] != 'host':
+                raise ValueError('상위 TAP은 기본 Linux namespace에 있어야 합니다')
+            name = node['ports'][ref['port']]['name']
+            ifindex = socket.if_nametoindex(name)
+            descriptor = os.open('/dev/net/tun', os.O_RDWR | os.O_CLOEXEC)
+            stack.callback(os.close, descriptor)
+            # Attach to the existing persistent TAP without a packet information header.
+            fcntl.ioctl(descriptor, 0x400454CA, struct.pack('16sH22x', name.encode(), 0x0002 | 0x1000))
+            if socket.if_nametoindex(name) != ifindex:
+                raise RuntimeError(f'TAP 장치가 조회 중 변경됐습니다: {name}')
+            descriptors.append(descriptor)
+        _enter_namespace(libc, vm['namespace'])
+        command = [command[0], *_qemu_network_options(links, descriptors), *command[1:]]
+        for descriptor in descriptors:
+            os.set_inheritable(descriptor, True)
+        try:
+            os.execvp(command[0], command)
+        except OSError as exc:
+            raise OSError(f'{command[0]} 실행 실패: {exc}') from exc
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', nargs=argparse.REMAINDER, metavar='-- QEMU [OPTIONS ...]')
+    arguments = parser.parse_args().command
+    if len(arguments) < 2 or arguments[0] != '--' or not arguments[1] or arguments[1].startswith('-'):
+        parser.error('사용법: qnx_vm.py -- QEMU [OPTIONS ...]')
+    command = arguments[1:]
     try:
-        for namespace, name in ((None, args.upper_tap), (args.peer_namespace, args.lower_tap),
-                                (args.qnx_namespace, None)):
-            if namespace is not None:
-                with (Path('/run/netns') / namespace).open('rb') as network:
-                    # Python 3.10에는 os.setns가 없다. 열린 TAP은 namespace 전환 후에도 유지된다.
-                    if libc.setns(network.fileno(), 0x40000000) != 0:  # CLONE_NEWNET
-                        error = ctypes.get_errno()
-                        raise OSError(error, os.strerror(error), namespace)
-            if name is not None:
-                socket.if_nametoindex(name)  # 없는 장치를 TUNSETIFF가 새로 만들지 않도록 먼저 확인한다.
-                descriptor = os.open('/dev/net/tun', os.O_RDWR | os.O_CLOEXEC)
-                taps.append(descriptor)
-                # 기존 persistent TAP에 접속한다. Ethernet 원문을 그대로 전달하며 PI 헤더는 사용하지 않는다.
-                fcntl.ioctl(descriptor, 0x400454CA, struct.pack('16sH22x', name.encode(), 0x0002 | 0x1000))
-                os.set_inheritable(descriptor, True)
-        command = [value.replace('@UPPER_TAP_FD@', str(taps[0])).replace('@LOWER_TAP_FD@', str(taps[1]))
-                   for value in args.command]
-        # 별도 중계 프로세스를 남기지 않는다. QEMU가 두 FD와 VM PID의 수명을 직접 소유한다.
-        os.execvp(command[0], command)
-    except OSError as exc:
+        _validate_options(command[1:])
+        attachment = Path(__file__).with_name('qnx-network.json')
+        _launch(json.loads(attachment.read_text(encoding='utf-8')), command)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f'QNX TAP/VM 시작 실패: {exc}', file=sys.stderr)
         return 1
-    finally:
-        # 두 번째 TAP 열기·namespace 진입·exec 실패 때도 먼저 연 TAP FD를 반환한다.
-        for descriptor in taps:
-            os.close(descriptor)
 
 
 if __name__ == '__main__':

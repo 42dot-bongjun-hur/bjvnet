@@ -3,6 +3,7 @@
   "files": [
     "check.py",
     "guest-network.sh",
+    "qnx-network.json",
     "qnx_vm.py"
   ]
 }

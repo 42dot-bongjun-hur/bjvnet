@@ -131,6 +131,7 @@ class EnvironmentEditor(QDialog):
             self.endpoint_version = QComboBox()
             self.endpoint_version.addItem('v1 · 기존 프로그램 호환', 1)
             self.endpoint_version.addItem('v2 · 실행 위치 명시', 2)
+            self.endpoint_version.addItem('v3 · 포트 ID와 QNX 연결', 3)
             form.addRow('접속 정보 형식', self.endpoint_version)
             self.endpoint_version.setCurrentIndex(self.endpoint_version.findData(output['version']))
             layout.addLayout(form)

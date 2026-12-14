@@ -1,35 +1,47 @@
 {
   "_note": "자동 생성한 접속 정보입니다. environment.json을 수정한 뒤 GUI에서 저장하면 이 파일과 network.sh, network-support/가 함께 갱신됩니다. 이 파일은 읽기 전용으로 사용하세요.",
-  "format": "bjvnet-endpoints-v2",
+  "format": "bjvnet-endpoints-v3",
   "linux": {
     "nodes": {
       "host": {
         "location": "host",
-        "interfaces": {
-          "veth-uplink": [
-            "198.18.0.1"
-          ]
+        "ports": {
+          "router": {
+            "name": "veth-uplink",
+            "addresses": [
+              "198.18.0.1"
+            ]
+          }
         }
       },
       "dut": {
         "location": "linux_namespace",
         "namespace": "bjvnet-linux",
-        "interfaces": {
-          "veth-up-dut": [
-            "198.18.1.1"
-          ],
-          "veth-down-dut": [
-            "198.18.2.1"
-          ]
+        "ports": {
+          "up": {
+            "name": "veth-up-dut",
+            "addresses": [
+              "198.18.1.1"
+            ]
+          },
+          "down": {
+            "name": "veth-down-dut",
+            "addresses": [
+              "198.18.2.1"
+            ]
+          }
         }
       },
       "peer": {
         "location": "linux_namespace",
         "namespace": "bjvnet-peer",
-        "interfaces": {
-          "veth-downlink": [
-            "198.18.2.2"
-          ]
+        "ports": {
+          "peer-port": {
+            "name": "veth-downlink",
+            "addresses": [
+              "198.18.2.2"
+            ]
+          }
         }
       }
     },
@@ -42,36 +54,79 @@
     "nodes": {
       "host": {
         "location": "host",
-        "interfaces": {
-          "tap-uplink": [
-            "198.18.0.1"
-          ]
+        "ports": {
+          "router": {
+            "name": "tap-uplink",
+            "addresses": [
+              "198.18.0.1"
+            ]
+          }
         }
       },
       "dut": {
         "location": "qnx_guest",
-        "interfaces": {
-          "vmx-uplink": [
-            "198.18.1.1"
-          ],
-          "vmx-downlink": [
-            "198.18.2.1"
-          ]
+        "ports": {
+          "up": {
+            "name": "vmx-uplink",
+            "addresses": [
+              "198.18.1.1"
+            ]
+          },
+          "down": {
+            "name": "vmx-downlink",
+            "addresses": [
+              "198.18.2.1"
+            ]
+          }
         }
       },
       "peer": {
         "location": "linux_namespace",
         "namespace": "bjvnet-peer",
-        "interfaces": {
-          "tap-downlink": [
-            "198.18.2.2"
-          ]
+        "ports": {
+          "peer-port": {
+            "name": "tap-downlink",
+            "addresses": [
+              "198.18.2.2"
+            ]
+          }
         }
       }
     },
     "forwarded_ports": {
       "tcp": 7000,
       "udp": 7000
+    },
+    "vm": {
+      "namespace": "bjvnet-qnx",
+      "links": {
+        "up": {
+          "tap": {
+            "node": "host",
+            "port": "router"
+          },
+          "guest": {
+            "node": "dut",
+            "port": "up"
+          },
+          "netdev": "net0",
+          "model": "vmxnet3",
+          "mac": "02:00:00:00:0d:0a"
+        },
+        "down": {
+          "tap": {
+            "node": "peer",
+            "port": "peer-port"
+          },
+          "guest": {
+            "node": "dut",
+            "port": "down"
+          },
+          "netdev": "net1",
+          "model": "vmxnet3",
+          "mac": "02:00:00:00:0d:0b"
+        }
+      }
     }
   }
 }

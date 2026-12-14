@@ -10,6 +10,7 @@ bjVNet의 1차 목표는 **네트워크 설정 생성기와 설정 뷰어**다. 
 |---|---|
 | bjVNet GUI·생성기 | 네트워크 설정 편집·검증·시각화, 생성물 갱신, 수동 현재 자원 조회 |
 | 생성한 `network.sh`와 보조 파일 | 설정된 망의 생성·준비 확인·소유 자원 정리, 설정한 UDP 중계의 수명 관리 |
+| 생성한 `network-support/qnx_vm.py` | 준비된 TAP을 열고 프로젝트가 넘긴 QEMU 명령에 연결 |
 | 대상 프로젝트 실행기 | 서버·ECU 모델·VM의 빌드·기동·준비 확인·정상 종료, 응용 통신과 시험 판정 |
 | 실행 호스트 | Linux/WSL2 네트워크 기능, 시스템 도구와 관리자 권한 제공 |
 
@@ -66,18 +67,37 @@ target-project/
 
 망의 시작·확인·종료만 호출하는 실행기는 JSON을 직접 읽지 않아도 된다. 앱에 배치나 접속 정보가 필요하면 `endpoints.json`에서 해당 값만 읽는다. 프로젝트가 관리하는 서버와 노드의 연결 관계는 기존 앱 설정에 둔다.
 
-`endpoints.json`은 GUI 저장 시 갱신되는 읽기용 파일이다. `linux` 또는 `qnx`의 `nodes`에서 필요한 노드를 선택한다. 자유 Linux 망은 작성한 노드 ID를 사용하고, 라우팅 예제는 `host`, `dut`, `peer`를 사용한다. `interfaces`는 인터페이스 이름별 IPv4 목록이며, 라우팅 구성의 `forwarded_ports`는 외부 접근에 쓰는 TCP·UDP 포트다.
+`endpoints.json`은 GUI 저장 시 갱신되는 읽기용 파일이다. `linux` 또는 `qnx`의 `nodes`에서 필요한 노드를 선택한다. 자유 Linux 망은 작성한 노드 ID를 사용하고, 라우팅 예제는 `host`, `dut`, `peer`를 사용한다. 라우팅 구성의 `forwarded_ports`는 망이 외부로 노출하는 TCP·UDP 포트다. 앱 서비스 포트와 시험 값은 프로젝트에서 관리한다.
 
 Linux만 사용하는 라우팅 프로젝트는 **환경 편집 → 접속 정보 출력 대상 → Linux만**을 선택해 QNX 접속 정보를 생략할 수 있다. 이 선택은 접속 정보에 적용된다. 스크립트가 지원하는 기동 대상은 네트워크 정의가 정한다.
 
-| 접속 정보 형식 | 실행 위치 |
+| 접속 정보 형식 | 실행 위치와 포트 |
 |---|---|
 | `bjvnet-endpoints-v1` | 기존 기본값. `namespace`의 빈 문자열은 호스트, 이름은 Linux namespace, `null`은 QNX 게스트 |
 | `bjvnet-endpoints-v2` | `location`의 `host`·`linux_namespace`·`qnx_guest`로 구분. 이름이 있는 Linux namespace에만 `namespace` 필드 제공 |
+| `bjvnet-endpoints-v3` | v2와 같은 실행 위치. 노드의 `ports`를 포트 ID로 조회하고 `name`과 IPv4 목록 `addresses`를 읽음. QNX 대상은 `vm`도 제공 |
 
-기존 프로그램에서 `bjvnet-endpoints-v1`을 요구하면 v1을 선택한다. 버전 확인과 실행 위치 해석을 v2에 맞춰 변경한 뒤 **접속 정보 형식 → v2 · 실행 위치 명시**를 선택한다. 저장하면 접속 정보와 그 무결성을 확인하는 스크립트가 함께 갱신된다. [편집 설정](environment-format.md#접속-정보-출력)
+v1·v2 소비자는 기존 버전을 선택해 `interfaces[이름]`을 계속 읽을 수 있다. v3으로 전환할 때 앱의 버전 검사와 조회 경로를 `nodes[노드 ID].ports[포트 ID]`로 함께 바꾼다. GUI에서 **접속 정보 형식 → v3 · 포트 ID와 QNX 연결**을 선택하고 저장한 뒤 같은 저장에서 나온 스크립트·접속 정보·보조 폴더를 배포한다. `environment.json`의 스키마 버전과 접속 정보 버전은 별개다. [편집 설정](environment-format.md#접속-정보-출력)
 
-예를 들어 [Linux 예제](../examples/linux-veth/endpoints.json)에서 서버가 오른쪽 노드에 있다면 `linux.nodes.right.namespace`와 필요한 주소 `linux.nodes.right.interfaces.net0[0]`만 읽는다. 배치·NAT 규칙·QEMU 매핑·중계 설정은 이 파일에 포함되지 않는다. 네트워크 값을 바꿀 때는 편집용 `environment.json`을 GUI에서 열고 저장한다.
+예를 들어 [Linux 예제](../examples/linux-veth/endpoints.json)의 오른쪽 서버는 `linux.nodes.right.namespace`와 `linux.nodes.right.ports["right-port"]`의 `name`·`addresses`를 읽는다. 이름을 바꿔도 포트를 삭제하거나 ID를 바꾸지 않으면 같은 키를 계속 사용한다. 라우팅 구성의 포트 ID는 호스트 `router`, DUT `up`·`down`, Peer `peer-port`다. 주소 목록에는 IPv4 주소만 제공한다.
+
+[라우팅 예제](../examples/linux-qnx-routed/endpoints.json)의 `qnx.vm.namespace`는 QEMU 프로세스가 실행될 Linux namespace다. 게스트 DUT의 실행 위치는 `qnx.nodes.dut.location`의 `qnx_guest`다. `qnx.vm.links.up`과 `down`은 각각 `tap`·`guest`의 `{node, port}` 참조와 QEMU의 `netdev`·`model`·`mac`을 제공한다. 참조를 `qnx.nodes[node].ports[port]`에서 찾아 현재 TAP이나 게스트 NIC 이름을 얻는다.
+
+## QNX VM 연결
+
+라우팅 구성에서 생성한 공식 호출 형식은 **QNX 연결 CLI v1**이다. 프로젝트에서 다음 명령을 호출한다. 망은 먼저 `network.sh start qnx`로 준비하거나 이미 준비된 망을 `network.sh check qnx`로 확인한다.
+
+```sh
+sudo -- python3 ./network/network-support/qnx_vm.py -- qemu-system-x86_64 \
+  -accel tcg -m 512 -display none -kernel "$ifs_image" \
+  -drive "file=$disk_image,if=ide"
+```
+
+`--` 뒤에 QEMU 실행 파일과 옵션을 인자 배열로 전달한다. 프로젝트가 이미지·메모리·CPU·콘솔·로그·모니터·캡처·PID 파일·기동/정상 종료 시점을 관리한다. 기존 `-object filter-dump`에는 `qnx.vm.links[연결 ID].netdev`를 읽어 넘길 수 있다. 프로젝트가 전달하는 `-device`에는 비네트워크 장치만 지정한다. `-net`, `-nic`, `-netdev`, `netdev`나 `mac`을 지정하는 `-device`, `-readconfig`는 받지 않는다. [QEMU 명령 옵션](https://www.qemu.org/docs/master/system/invocation.html)
+
+보조 파일은 기본 Linux 공간에서 상위 TAP을 열고 Peer namespace에서 하위 TAP을 연다. QEMU namespace로 전환한 뒤 생성된 TAP FD·netdev·NIC 모델·MAC을 추가하고 `exec`한다. 연결 준비나 `exec`가 실패하면 열린 FD를 닫는다. `exec` 이후에는 QEMU가 PID·FD와 종료 코드를 관리한다. 생성 폴더와 시스템 Python 3를 사용하며, 호출 시 bjVNet 설치·import와 편집용 JSON은 필요 없다. 현재 배포 파일로 호출하기 전에 망과 배포 파일을 같은 정의로 맞춘다.
+
+기존 직접 TAP 연결 코드는 이 호출로 교체한다. 프로젝트의 캡처에서 netdev를 써야 하면 접속 정보 v3으로 전환한다. VM을 종료한 뒤 기존 규칙대로 망을 정리한다.
 
 ## 망의 시작·종료 주체
 
@@ -96,13 +116,13 @@ Linux만 사용하는 라우팅 프로젝트는 **환경 편집 → 접속 정�
 
 ## 의존하지 않을 내부 구현
 
-`network-support/`의 구성과 파일별 인자, 상태 폴더의 구조·PID·소켓·실행 사본, 내부 Python 모듈·셸 함수·환경 변수는 일반 소비 연동 API가 아니다. 폴더 전체를 보존하되 상태 판정이나 별도 기동을 위해 해석하지 않는다.
+`network-support/`에서 공식 호출 대상으로 문서화한 `qnx_vm.py`와 게스트 설정용 `guest-network.sh`를 사용할 수 있다. 그 외 보조 파일과 상태 폴더 구조·PID·소켓·실행 사본·내부 환경 변수는 생성기의 구현이다. 보조 폴더를 통째로 배포한다.
 
-QNX의 `guest-network.sh`처럼 가이드에서 게스트에 전달해 실행하도록 안내한 생성물은 그 명시된 용도로 사용한다. QEMU 참고 명령은 사람이 기동 조건을 확인하는 자료이며 출력 파싱을 자동화 계약으로 삼지 않는다. 내부 `qnx_vm.py`의 경로·인자 조립을 프로젝트 공통 규칙으로 고정하지 않는다. QNX VM 자동화에 안정된 기동 입력이 필요하면 별도 요구로 계약을 정해야 한다.
+QEMU 참고 명령은 사람이 기동 조건을 확인하는 자료다. 자동화에는 위 QNX 연결 CLI를 사용한다.
 
 VM 이미지·SDK·드라이버·앱 바이너리는 생성 폴더에 포함하지 않는다. 해당 파일과 기동 환경은 대상 프로젝트가 준비한다.
 
-도구 CLI는 기존 사용자를 위해 호환 경로를 제공한다. 대상 프로젝트의 실행 계약은 생성 폴더의 `network.sh`이며, GUI의 현재 자원 조회와 구분한다.
+도구 CLI는 기존 사용자를 위해 호환 경로를 제공한다. 대상 프로젝트는 생성 폴더의 `network.sh`, 그리고 QNX VM을 연결할 때 위의 QNX 연결 CLI를 호출한다.
 
 ## 갱신과 기능 추가 판단
 
