@@ -81,10 +81,7 @@ class StatusQuery(QObject):
         try:
             definition = Path(self.directory.name) / 'environment.json'
             save_environment(document, definition)
-            command = [sys.executable, '-m', 'bjvnet', 'status', '--environment', str(definition),
-                       '--target', target, '--state-dir', str(path.parent / '.network.state'), '--events']
-            if os.geteuid() != 0:
-                command = ['sudo', '--', *command]
+            command = [sys.executable, '-m', 'bjvnet.gui.status_worker', str(definition), target]
             terminal.run_command(command, path.parent, result=result)
             self.deadline = time.monotonic() + 120
             self.timer.start()

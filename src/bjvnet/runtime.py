@@ -206,7 +206,7 @@ def _observe_recorded_environment(state):
     return result
 
 
-def _observe_configuration(document, target):
+def _observe_configuration(document, target, *, ip_command=('ip',)):
     """Read configured resources without relying on ownership journals."""
     validate_environment(document)
     if target not in ('linux', 'qnx') or (document['schema_version'] == 2 and target != 'linux'):
@@ -248,7 +248,7 @@ def _observe_configuration(document, target):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return None, '전체 조회 시간 초과'
-            result = subprocess.run(['ip', *arguments], capture_output=True, text=True, timeout=min(3, remaining))
+            result = subprocess.run([*ip_command, *arguments], capture_output=True, text=True, timeout=min(3, remaining))
             if result.returncode:
                 return None, result.stderr.strip() or 'ip 조회 실패'
             rows = json.loads(result.stdout)

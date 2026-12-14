@@ -92,20 +92,40 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(output.read_text(), '131072')
 
     def test_frozen_status_result_is_display_data_and_does_not_save_the_project(self):
+        sudo = self.root / 'sudo'
+        sudo.write_text(
+            '#!/bin/sh\n'
+            'case "$*" in\n'
+            '  -v) echo AUTHENTICATED >&2 ;;\n'
+            '  "-n -- ip -j netns list") echo \'[{"name":"bjvnet-net-a"}]\' ;;\n'
+            '  "-n -- ip -n bjvnet-net-a -j -d addr show")\n'
+            '    echo \'[{"ifname":"net0","flags":["UP"],"addr_info":[]}]\' ;;\n'
+            '  *) echo "Unexpected sudo command: $*" >&2; exit 1 ;;\n'
+            'esac\n',
+            encoding='utf-8',
+        )
+        sudo.chmod(0o700)
+        self.terminal.close_shell()
+        with patch.dict(os.environ, {'PATH': str(self.root) + os.pathsep + os.environ['PATH']}):
+            self.terminal.start()
+        self.wait(lambda: self.terminal.can_execute)
         query = StatusQuery()
         self.addCleanup(query.cancel)
         results = []
         query.finished.connect(results.append)
         path = self.root / 'environment.json'
         document = load_environment(ROOT / 'examples/linux-veth/environment.json')
-        with patch('bjvnet.gui.terminal.os.geteuid', return_value=0):
-            query.request(path, 'linux', document, self.terminal)
+        query.request(path, 'linux', document, self.terminal)
         directory = Path(query.directory.name)
         document['name'] = 'edited while querying'
         self.wait(lambda: len(results) == 1 and self.terminal.can_execute)
         self.assertIsNone(results[0]['error'])
         self.assertNotEqual(results[0]['document']['name'], document['name'])
         self.assertIn('/ports/left-port', results[0]['observation']['resources'])
+        if os.geteuid() != 0:
+            self.assertIn('AUTHENTICATED', self.terminal.toPlainText())
+            self.assertTrue(results[0]['observation']['resources']['/ports/left-port']['up'])
+            self.assertEqual(results[0]['observation']['resources']['/ports/right-port']['state'], 'missing')
         self.wait(lambda: '종료 코드: 0' in self.terminal.toPlainText())
         self.assertNotIn('BJVNET_STATUS ', self.terminal.toPlainText())
         self.assertFalse(path.exists())
