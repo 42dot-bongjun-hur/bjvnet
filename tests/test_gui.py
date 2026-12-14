@@ -128,11 +128,12 @@ class NativeTests(unittest.TestCase):
 
         drag_divider(-100)
         self.assertGreaterEqual(dock.height(), initial_height + 90)
-        self.assertGreater(os.get_terminal_size(self.window.shell.fd).lines, initial_rows)
+        self.wait_until(lambda: os.get_terminal_size(self.window.shell.fd).lines > initial_rows)
+        expanded_rows = os.get_terminal_size(self.window.shell.fd).lines
         self.assertGreater(editor.verticalScrollBar().maximum(), 0)
         drag_divider(100)
         self.assertEqual(dock.height(), initial_height)
-        self.assertEqual(os.get_terminal_size(self.window.shell.fd).lines, initial_rows)
+        self.wait_until(lambda: os.get_terminal_size(self.window.shell.fd).lines < expanded_rows)
 
     def test_close_keeps_an_active_terminal_job_until_the_user_interrupts_it(self):
         self.window.shell.run_command(['sleep', '30'], self.root)

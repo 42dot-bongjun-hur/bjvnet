@@ -106,7 +106,8 @@ class NetworkScriptTests(unittest.TestCase):
         save_project(path, overwrite=True)
         endpoints = json.loads(path.with_name('endpoints.json').read_text())
         self.assertEqual(next(iter(endpoints)), '_note')
-        self.assertEqual(endpoints['linux']['nodes']['left']['interfaces']['net0'], ['198.18.0.9'])
+        self.assertEqual(endpoints['linux']['nodes']['left']['ports']['left-port'],
+                         {'name': 'net0', 'addresses': ['198.18.0.9']})
 
     def test_runtime_bundle_checks_endpoints_without_authoring_json(self):
         path = self.folder / 'environment.json'
