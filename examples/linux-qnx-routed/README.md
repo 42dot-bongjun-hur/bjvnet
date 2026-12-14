@@ -1,6 +1,6 @@
 # Linux / QNX 상·하위 라우팅·NAT 네트워크
 
-이 예제는 응용 프로토콜 없이 호스트 ↔ 대상 노드 ↔ 하위 Peer의 네트워크를 표현합니다. 설정은 [environment.json](environment.json) 하나이며 GUI 저장 시 network.sh와 network-support/의 보조 파일도 갱신됩니다. 실행 배포에는 `network.sh`, [endpoints.json](endpoints.json), `network-support/`를 함께 사용합니다. GUI로 수정할 때는 `environment.json`을 엽니다. 기본 사용법은 [ENVIRONMENT.md](ENVIRONMENT.md)를 따릅니다.
+이 예제는 응용 프로토콜 없이 호스트 ↔ 대상 노드 ↔ 하위 Peer의 네트워크를 표현합니다. 설정은 [environment.json](environment.json) 하나이며 GUI 저장 시 network.sh와 network-support/의 보조 파일도 갱신됩니다. 실행 배포에는 `network.sh`, [endpoints.json](endpoints.json), `network-support/`를 함께 사용합니다. GUI로 수정할 때는 이 폴더에서 `./edit-network.sh`를 실행해 `environment.json`을 엽니다. 기본 사용법은 [ENVIRONMENT.md](ENVIRONMENT.md)를 따릅니다.
 
 | 보기 | 상위 링크 | 하위 링크 |
 |---|---|---|

@@ -173,8 +173,8 @@ class NetworkScriptTests(unittest.TestCase):
     def test_project_includes_support_with_a_single_editable_definition(self):
         path = self.folder / 'project/environment.json'
         outputs = save_project(path)
-        self.assertEqual({item.name for item in outputs}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
-        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
+        self.assertEqual({item.name for item in outputs}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
+        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
         text = path.with_name('network.sh').read_text()
         self.assertIn('# bjvnet: project network', text)
         self.assertIn('"$support_dir/check.py" configuration', text)
@@ -192,10 +192,23 @@ class NetworkScriptTests(unittest.TestCase):
                 path.parent.mkdir()
                 path.write_bytes((source / 'environment.json').read_bytes())
                 save_project(path)
-                for name in ('environment.json', 'network.sh', 'ENVIRONMENT.md', 'endpoints.json'):
+                for name in ('environment.json', 'network.sh', 'ENVIRONMENT.md', 'endpoints.json', 'edit-network.sh'):
                     self.assertEqual((path.parent / name).read_bytes(), (source / name).read_bytes(), name)
                 for item in (source / 'network-support').iterdir():
                     self.assertEqual((path.parent / 'network-support' / item.name).read_bytes(), item.read_bytes())
+
+    def test_editor_launcher_opens_the_moved_project_from_another_directory(self):
+        path = self.folder / 'original/environment.json'
+        save_project(path)
+        moved = self.folder / 'project with spaces'
+        path.parent.rename(moved)
+        gui = self.folder / 'test gui'
+        gui.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        gui.chmod(0o755)
+        result = subprocess.run([str(moved / 'edit-network.sh')], cwd=self.folder,
+                                env={**os.environ, 'BJVNET_GUI': str(gui)}, capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.splitlines(), ['--environment', str(moved / path.name)])
+        self.assertFalse((moved / '.network.state').exists())
 
     def test_save_updates_generated_script_and_preserves_project_guide(self):
         path = self.folder / 'project/environment.json'
@@ -224,7 +237,7 @@ class NetworkScriptTests(unittest.TestCase):
     def test_save_restores_all_files_when_publishing_fails(self):
         replace = os.replace
         for existing in (False, True):
-            for failed_name in ('environment.json', 'network.sh', 'ENVIRONMENT.md', 'endpoints.json'):
+            for failed_name in ('environment.json', 'network.sh', 'ENVIRONMENT.md', 'endpoints.json', 'edit-network.sh'):
                 with self.subTest(existing=existing, failed_name=failed_name):
                     folder = self.folder / (str(existing) + failed_name)
                     path = folder / 'environment.json'
@@ -262,7 +275,7 @@ class NetworkScriptTests(unittest.TestCase):
                 self.assertNotIn('sudo', result.stderr)
                 self.assertNotIn('NETWORK_READY', result.stdout)
                 self.assertEqual({item.name for item in path.parent.iterdir()},
-                                 {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
+                                 {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
 
     def test_support_is_checked_before_privilege_or_network_commands(self):
         path = self.folder / 'project/environment.json'

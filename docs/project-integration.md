@@ -25,6 +25,7 @@ bjVNet의 1차 목표는 **네트워크 설정 생성기와 설정 뷰어**다. 
 target-project/
 ├── network/
 │   ├── environment.json      # GUI 편집용
+│   ├── edit-network.sh        # 이 폴더의 GUI 편집 바로가기
 │   ├── endpoints.json        # 실행에 필요한 접속 정보
 │   ├── network.sh
 │   ├── ENVIRONMENT.md
@@ -40,7 +41,7 @@ target-project/
 - Bash·시스템 Python 3·iproute2·coreutils·flock 등 실행 도구와 권한은 필요하다. 라우팅/NAT에는 iptables, UDP 중계에는 Linux pidfd 지원이 필요하다. 상세 조건은 생성된 프로젝트 가이드를 따른다.
 - 프로젝트 고유 실행 코드와 앱 설정은 생성 폴더 밖에 둔다. `ENVIRONMENT.md`의 프로젝트별 설명은 저장 시 보존하지만 생성 파일은 갱신 대상이다.
 
-실행만 하는 환경에는 `network.sh`, `endpoints.json`, `network-support/`를 함께 배포한다. `environment.json`은 편집 환경에 보관한다. 편집용 JSON도 배포하면 스크립트가 생성 정의와 일치하는지 확인한다.
+실행만 하는 환경에는 `network.sh`, `endpoints.json`, `network-support/`를 함께 배포한다. 편집 환경에서는 `edit-network.sh`가 설치된 bjVNet GUI에 같은 폴더의 `environment.json`을 전달한다. 편집용 JSON도 배포하면 스크립트가 생성 정의와 일치하는지 확인한다.
 
 ## 소비 프로젝트가 호출하는 명령
 

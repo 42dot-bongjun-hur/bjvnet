@@ -5,6 +5,7 @@
 | 파일 | 역할 |
 |---|---|
 | environment.json | 사용자 설정: 노드·NIC·주소·연결, 필요한 경우 QEMU 설정 |
+| edit-network.sh | 편집용: 이 폴더의 설정 파일을 bjVNet GUI에서 엽니다 |
 | endpoints.json | 자동 생성: 앱 실행기가 필요할 때 읽는 namespace·NIC·주소 |
 | network.sh | 자동 생성: 네트워크 시작·읽기 전용 확인·종료. 직접 수정하지 않음 |
 | ENVIRONMENT.md | 프로젝트 적용 가이드 |
@@ -13,6 +14,15 @@
 | network-support/guest-network.sh | 지원하는 QNX NIC 구성에 생성: 게스트 주소·경로 설정 |
 
 보조 폴더의 `.bjvnet-generated`는 생성 파일 목록입니다. 생성 파일은 직접 수정하지 않습니다.
+
+## GUI에서 다시 열기
+
+이 폴더에서 `./edit-network.sh`를 실행하면 `environment.json`을 엽니다. 프로젝트 폴더를 옮긴 뒤에도 같은 명령을 사용합니다. 설치한 `bjvnet-gui`가 PATH에 있어야 합니다. 가상환경을 따로 쓰는 경우 실행 파일을 한 번 지정해 두면 여러 프로젝트에서 같은 설정을 사용할 수 있습니다.
+
+```sh
+export BJVNET_GUI=/path/to/bjvnet/.venv/bin/bjvnet-gui
+./edit-network.sh
+```
 
 ## 시작과 종료
 

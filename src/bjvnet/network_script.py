@@ -424,10 +424,15 @@ def save_project(path, document=None, *, overwrite=False):
         raise ValueError('프로젝트 설정 파일 이름은 environment.json입니다')
     script, guide = path.with_name('network.sh'), path.with_name('ENVIRONMENT.md')
     endpoints_path = path.with_name('endpoints.json')
-    if not overwrite and (script.exists() or endpoints_path.exists() or guide.exists() or (path.exists() and document is not None)):
+    editor = path.with_name('edit-network.sh')
+    if not overwrite and (any(item.exists() for item in (script, endpoints_path, guide, editor))
+                          or (path.exists() and document is not None)):
         raise FileExistsError('기존 프로젝트 파일은 덮어쓰지 않습니다. GUI의 파일 열기로 기존 environment.json을 여세요')
     if script.is_symlink() or (script.exists() and not _PROJECT_MARKER.search(script.read_text()[:200])):
         raise FileExistsError('기존 network.sh는 bjVNet 생성물이 아닙니다. 다른 폴더에 프로젝트를 저장하세요')
+    if editor.is_symlink() or (editor.exists() and (
+            not editor.is_file() or '# bjvnet: project editor' not in editor.read_text()[:200].splitlines())):
+        raise FileExistsError('기존 edit-network.sh는 bjVNet 생성물이 아닙니다. 기존 파일 이름을 변경한 뒤 저장하세요')
     if endpoints_path.is_symlink():
         raise FileExistsError('endpoints.json의 심볼릭 링크는 갱신하지 않습니다')
     if endpoints_path.exists():
@@ -446,7 +451,8 @@ def save_project(path, document=None, *, overwrite=False):
     files.update({Path('network-support') / key: (value, 0o644) for key, value in support.items()})
     if not guide.exists():
         files[Path(guide.name)] = ((PACKAGE / 'templates/ENVIRONMENT.md').read_text(), 0o644)
+    files[Path(editor.name)] = ((PACKAGE / 'templates/edit-network.sh').read_text(), 0o755)
     files[Path(script.name)] = (text, 0o755)
     files[Path(endpoints_path.name)] = (endpoints, 0o644)
     _publish(path.parent, files, 'network-support')
-    return [path, script, endpoints_path, guide, path.with_name('network-support')]
+    return [path, script, endpoints_path, guide, path.with_name('network-support'), editor]

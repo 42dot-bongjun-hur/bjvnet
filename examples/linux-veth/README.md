@@ -1,6 +1,6 @@
 # 두 Linux namespace의 veth 연결
 
-Linux namespace 두 개를 veth 하나로 직접 연결하는 기본 예제입니다. GUI의 **Linux veth 예제 열기**와 같은 구성이며, 설정 원본은 [environment.json](environment.json)입니다. GUI 저장 시 `network.sh`와 `network-support/`의 보조 파일도 갱신됩니다. 바로 실행하려면 `network.sh`, [endpoints.json](endpoints.json), `network-support/`를 함께 복사합니다. GUI로 수정할 때는 `environment.json`을 엽니다.
+Linux namespace 두 개를 veth 하나로 직접 연결하는 기본 예제입니다. GUI의 **Linux veth 예제 열기**와 같은 구성이며, 설정 원본은 [environment.json](environment.json)입니다. GUI 저장 시 `network.sh`와 `network-support/`의 보조 파일도 갱신됩니다. 바로 실행하려면 `network.sh`, [endpoints.json](endpoints.json), `network-support/`를 함께 복사합니다. GUI로 수정할 때는 이 폴더에서 `./edit-network.sh`를 실행해 `environment.json`을 엽니다.
 
 ```text
 bjvnet-net-a                                  bjvnet-net-b

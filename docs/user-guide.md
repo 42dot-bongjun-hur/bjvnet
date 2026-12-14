@@ -81,6 +81,7 @@ bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PyS
 ```text
 build/first-network/
 ├── environment.json
+├── edit-network.sh
 ├── endpoints.json
 ├── network.sh
 ├── ENVIRONMENT.md
@@ -90,6 +91,8 @@ build/first-network/
 ```
 
 평소 수정할 원본은 `environment.json` 하나입니다. GUI에서 **저장** 또는 **Ctrl+S**를 누르면 `network.sh`, 접속 정보 `endpoints.json`, 보조 폴더를 함께 갱신합니다. 생성된 스크립트·보조 파일은 직접 편집하지 않습니다. `ENVIRONMENT.md`는 프로젝트 적용 가이드이며, 이후 GUI 저장에서도 기존 내용을 보존합니다. 보조 파일이 빠지거나 바뀌면 시작을 거절하므로 GUI에서 다시 저장합니다.
+
+프로젝트 폴더의 `./edit-network.sh`로 같은 설정을 다시 열 수 있습니다. `bjvnet-gui`가 PATH에 없다면 `BJVNET_GUI`에 설치한 실행 파일 경로를 지정하세요. [프로젝트별 실행 방법](../src/bjvnet/templates/ENVIRONMENT.md#gui에서-다시-열기)
 
 이 안내는 Git에 포함되지 않는 `build/` 아래에 연습 파일을 만듭니다. 실제 프로젝트에 적용할 때는 원하는 프로젝트 폴더를 선택하고 보조 폴더를 포함한 전체 구성을 함께 관리·복사하세요. 실행 중인 망은 먼저 종료합니다.
 

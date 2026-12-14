@@ -57,6 +57,7 @@ Linux만 쓰는 라우팅 프로젝트는 **환경 편집 → 접속 정보 출�
 ```text
 my-project/
 ├── environment.json   # 생성기 설정: GUI에서 수정
+├── edit-network.sh     # 편집: 이 폴더의 설정을 GUI에서 열기
 ├── endpoints.json     # 선택적 앱 입력: 자동 생성 접속 정보
 ├── network.sh         # 자동 생성: 직접 수정하지 않음
 ├── ENVIRONMENT.md     # 프로젝트 적용 가이드
@@ -64,6 +65,8 @@ my-project/
 ```
 
 JSON을 편집·저장하면 스크립트와 보조 파일도 갱신됩니다. JSON만 있는 폴더에 저장하거나 다른 폴더에 `environment.json`으로 저장해도 전체 구성을 준비합니다. 기존 프로젝트 가이드와 직접 작성한 파일은 보존합니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash와 실제 Python·셸 보조 파일입니다. 실행 환경에는 `network.sh`, `endpoints.json`, `network-support/`를 함께 가져갑니다. GUI에서 수정할 환경에는 `environment.json`도 보관합니다.
+
+`./edit-network.sh`로 이 폴더의 설정을 다시 열 수 있습니다. 설치한 GUI가 PATH에 없으면 `BJVNET_GUI`에 GUI 실행 파일 경로를 지정합니다.
 
 `network-support/check.py`는 설정 변경과 호스트 주소 충돌을 검사합니다. Linux/QNX 구성에는 `qnx_vm.py`와 지원하는 NIC의 `guest-network.sh`도 생성합니다. 시작 전에 보조 파일 누락·변경을 확인하며, 실행 당시 스크립트와 보조 파일을 상태 폴더에 보관하므로 재저장 후에도 기존 망을 종료할 수 있습니다.
 

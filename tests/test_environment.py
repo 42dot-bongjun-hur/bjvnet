@@ -219,7 +219,7 @@ class EnvironmentTests(unittest.TestCase):
         path = self.folder / 'project/environment.json'
         result = subprocess.run([sys.executable, '-m', 'bjvnet', 'init', '--environment', str(path), '--with-script'], capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
+        self.assertEqual({item.name for item in path.parent.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
         result = subprocess.run(['bash', str(path.with_name('network.sh')), 'invalid-action'], capture_output=True)
         self.assertEqual(result.returncode, 2)
 

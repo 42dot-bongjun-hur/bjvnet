@@ -201,7 +201,7 @@ class GraphGuiTests(unittest.TestCase):
     def test_json_only_save_creates_the_project_bundle(self):
         self.assertTrue(self.window.save())
         self.assertEqual({item.name for item in self.path.parent.iterdir()},
-                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
         a, b, pa, pb = self.pair()
         self.assertTrue(self.window.save())
         self.assertIn('netns draw-a', self.path.with_name('network.sh').read_text())
@@ -338,7 +338,7 @@ class GraphGuiTests(unittest.TestCase):
                                   for item in self.path.parent.rglob('*')
                                   if item.is_file() and path.parent not in item.parents})
         self.assertEqual({item.name for item in path.parent.iterdir()},
-                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
         self.assertEqual(load_environment(path), load_environment(self.path))
         self.assertNotIn(str(self.path.parent), path.with_name('network.sh').read_text())
 
@@ -347,7 +347,7 @@ class GraphGuiTests(unittest.TestCase):
         folder = self.path.parent / 'consumer'
         with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(folder)):
             self.window.project_button.click()
-        self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
+        self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'})
         self.assertEqual(self.window.snapshot['root'], str(folder / 'environment.json'))
         # Existing projects retain their management contract across brand changes.
         script = folder / 'network.sh'

@@ -108,9 +108,9 @@ ls build/first-network
 
 [![ls 명령으로 ENVIRONMENT.md, environment.json, network.sh 세 파일을 확인한 터미널](images/bootcamp/project-files.png)](images/bootcamp/project-files.png)
 
-위 캡처는 보조 폴더 도입 전에 기본 파일을 확인한 화면입니다. 현재는 실행에 필요한 `network-support/`와 앱용 접속 정보 `endpoints.json`도 함께 생성됩니다.
+위 캡처는 보조 폴더 도입 전에 기본 파일을 확인한 화면입니다. 현재는 실행에 필요한 `network-support/`, 앱용 접속 정보 `endpoints.json`, GUI 편집 바로가기 `edit-network.sh`도 함께 생성됩니다.
 
-**확인:** `environment.json`, `endpoints.json`, `network.sh`, `ENVIRONMENT.md`, `network-support/`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트와 보조 파일도 갱신됩니다. 생성 파일은 직접 편집하지 않습니다. 다른 위치로 옮길 때는 보조 폴더도 함께 복사합니다.
+**확인:** `environment.json`, `endpoints.json`, `network.sh`, `edit-network.sh`, `ENVIRONMENT.md`, `network-support/`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트와 보조 파일도 갱신됩니다. 생성 파일은 직접 편집하지 않습니다. 다른 위치로 옮길 때는 보조 폴더도 함께 복사합니다.
 
 | 노드 | namespace | 인터페이스 | IPv4/prefix |
 |---|---|---|---|
