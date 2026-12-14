@@ -2,14 +2,17 @@
 
 ## 목적
 
-- 독립적인 Linux/QNX 네트워크 GUI 도구다. 특정 응용 프로토콜·서버·시험 도구에 의존하지 않는다.
-- 작업 전 README.md, docs/network-examples.md를 읽는다.
+- 1차 목표는 독립적인 Linux/QNX 네트워크 설정 생성기와 설정 뷰어다. 특정 응용 프로토콜·서버·시험 도구에 의존하지 않는다.
+- 작업 전 README.md, docs/network-examples.md와 docs/project-integration.md의 생성기 역할·대상 프로젝트 연동 규칙을 읽는다.
 - GUI 기본 예제와 신규 프로젝트는 examples/linux-veth의 일반 Linux veth 망이다. examples/linux-qnx-routed는 Linux/QNX 상·하위 망이다. 각 예제의 echo.c는 POSIX C TCP/UDP 통신 확인용 샘플이다.
 - Python 3.10+와 PySide6 Qt Widgets를 사용한다. 프로젝트 전용 가상환경에서 검증한다.
 - 설치할 코드는 src/bjvnet/, GUI는 같은 패키지의 gui/에 둔다. 실행 진입점은 pyproject.toml에서 관리하며 루트에 호환용 모듈을 남기지 않는다.
 
 ## 구현 경계
 
+- 대상 프로젝트의 공식 실행 연결점은 생성 폴더의 network.sh start/check/stop과 앱 기동에 필요한 JSON 설정 참조다. GUI 상주·bjVNet 패키지 import/실행·공유 가상환경을 요구하지 않는다. 앱 역할과 노드 참조는 프로젝트가 정하고 실제 namespace·IP 값은 JSON을 원본으로 사용한다.
+- 신규 네트워크 기능은 생성물의 독립 실행 경로에 반영한다. 기존 bjvnet start/stop 등 도구 CLI를 신규 소비자의 실행 계약으로 확장하지 않으며, 호환 경로 제거는 별도 검토한다. 상태 파일·로그·내부 보조 파일 인자를 소비자 API로 만들지 않는다.
+- 프로젝트가 망을 시작하는 경우와 이미 준비된 망을 사용하는 경우를 구분한다. check 성공은 소유권 인수가 아니고 실패는 자동 start의 근거가 아니다. 앱·VM과 그 종료는 소비 프로젝트가 소유한다.
 - 사용자 편집 원본은 environment.json 하나다. GUI 저장 시 network.sh와 network-support/의 보조 파일을 함께 갱신한다. 배포 단위는 JSON·스크립트·가이드·보조 폴더를 포함한 프로젝트 폴더다. 파일 개수보다 읽기 쉬운 실제 소스 파일을 우선한다.
 - 네트워크 생성 명령은 v2의 공통 명령 계획과 v1의 templates/network.sh를 사용한다. 같은 명령을 소비 프로젝트나 생성기에 다시 구현하지 않는다.
 - bjvnet는 데이터 계약·구성도 모델·명령 계획·네트워크 실행·상태·소유 자원 정리만 담당한다. 응용 서버·프로토콜 판정·프로젝트 빌드 검사는 넣지 않는다.

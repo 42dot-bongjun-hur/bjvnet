@@ -4,6 +4,8 @@
 
 처음 참여한다면 [CI/CD와 첫 기여 안내](docs/open-source-project.md)에서 작은 기여 예시와 이 저장소의 구성을 확인할 수 있습니다.
 
+기능과 연동 변경은 **[생성기 역할과 대상 프로젝트 연동 규칙](docs/project-integration.md)**을 따릅니다. 대상 프로젝트가 bjVNet을 설치하지 않고 생성 폴더만 사용할 수 있어야 하며, 서버·ECU 모델·VM의 실행 책임은 대상 프로젝트에 둡니다.
+
 ## 버그와 기능 제안
 
 버그 제보에는 다음 정보를 포함해 주세요.
@@ -29,7 +31,7 @@ python3 -m venv .venv
 
 설치할 코드는 `src/bjvnet/`, GUI는 `src/bjvnet/gui/`에 있습니다. `src` 구조이므로 먼저 위의 editable 설치를 실행하세요. 수정한 소스가 설치된 명령에 바로 반영됩니다. 루트의 Python 파일을 직접 실행하거나 `PYTHONPATH`를 별도로 지정할 필요는 없습니다. 예제는 `examples/`, 검사는 `tests/`와 `scripts/`, 사용자 문서는 `docs/`에 둡니다.
 
-변경 후 전용 가상환경에서 일반 회귀 검사와 패키지 검사를 실행합니다.
+변경 후 전용 가상환경에서 변경 규모에 맞는 관련 검사를 선택합니다. 다음은 전체 회귀 검사와 패키지 확인이 필요할 때 사용하는 명령입니다.
 
 ```sh
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q

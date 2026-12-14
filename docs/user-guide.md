@@ -69,6 +69,8 @@ bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PyS
 
 ## 3. 내 프로젝트 만들기
 
+실제 서버·ECU 모델이 있는 프로젝트에 적용할 때는 [대상 프로젝트 연동 규칙](project-integration.md)을 기준으로 합니다. bjVNet으로 생성 폴더를 준비한 뒤, 해당 프로젝트의 실행기가 `start/check/stop`과 자신의 프로그램 기동·종료를 관리합니다. GUI를 계속 켜둘 필요는 없습니다.
+
 1. GUI에서 **Linux veth 예제 열기**를 누릅니다.
 2. **프로젝트 예제 만들기…**를 누릅니다.
 3. 앞에서 만든 `~/bootcamp/bjvnet/build/first-network` 폴더를 선택합니다.

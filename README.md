@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/42dot-bongjun-hur/bjvnet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/42dot-bongjun-hur/bjvnet/actions/workflows/ci.yml?query=branch%3Amain)
 
-**Build and test virtual networks on Linux and WSL2.**
+**Design virtual networks. Generate portable scripts.**
 
-Linux namespace·veth와 QNX/QEMU TAP 네트워크를 구성하는 로컬 GUI 도구입니다. **그린 네트워크를 읽을 수 있는 실행 스크립트로 만들고, TCP/UDP echo로 연결을 확인**합니다. 응용 프로그램과 그 시험 판정은 각 프로젝트에서 관리합니다.
+Linux/WSL2의 **네트워크 설정 생성기와 설정 뷰어**입니다. namespace·veth와 QNX/QEMU TAP 구성을 편집·시각화하고, 대상 프로젝트가 독립 실행할 네트워크 폴더를 생성합니다. 실제 서버·ECU 모델·VM 실행과 통신·시험 판정은 각 프로젝트에서 관리합니다.
 
 [![bjVNet GUI에서 이미 존재하는 namespace와 UP 상태인 veth 포트를 조회한 화면](docs/images/live-status.png)](docs/images/live-status.png)
 
@@ -45,6 +45,8 @@ python3 -m venv .venv
 echo C 소스는 Linux/QNX 공용이며, Linux에서 빌드·통신을 검증했습니다. QNX 호스트에서 GUI나 네트워크 실행기를 제공하는 것은 아닙니다.
 
 ## 프로젝트에서 사용
+
+대상 프로젝트는 생성 폴더와 `network.sh start/check/stop`을 사용합니다. 실행 시 bjVNet 설치·GUI 상주·공유 가상환경은 필요하지 않습니다. 앱에 필요한 namespace·NIC·IP는 JSON의 필요한 필드만 참조하고, 네트워크 생성 코드나 상태 파일 해석을 프로젝트에 복제하지 않습니다. **[생성기 역할과 대상 프로젝트 연동 규칙](docs/project-integration.md)**을 연동과 기능 추가의 기준으로 사용합니다.
 
 GUI의 **프로젝트 예제 만들기…**로 폴더를 선택하면 프로젝트 파일과 보조 폴더가 생깁니다.
 

@@ -68,11 +68,10 @@ qcc -std=c99 -Wall -Wextra examples/linux-qnx-routed/echo.c -o build/echo/echo-q
 ./examples/linux-qnx-routed/network.sh start qnx
 ```
 
-출력된 QEMU 참고 명령으로 준비한 VM을 별도로 부팅합니다. vmxnet3 드라이버와 vmx0/vmx1이 준비된 게스트에 아래 설정 파일과 `echo-qnx` 바이너리를 전달합니다.
+출력된 QEMU 참고 명령으로 준비한 VM을 별도로 부팅합니다. vmxnet3 드라이버와 vmx0/vmx1이 준비된 게스트에 이미 생성된 아래 설정 파일과 `echo-qnx` 바이너리를 전달합니다. 이 단계에서 bjVNet 패키지를 다시 실행할 필요는 없습니다.
 
 ```sh
-.venv/bin/bjvnet command guest-network \
-  --environment examples/linux-qnx-routed/environment.json > build/echo/guest-network.sh
+cp examples/linux-qnx-routed/network-support/guest-network.sh build/echo/guest-network.sh
 ```
 
 게스트에서 최초 네트워크 설정을 적용하고 서버를 실행합니다.
