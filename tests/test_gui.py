@@ -101,27 +101,6 @@ class NativeTests(unittest.TestCase):
             QTest.qWait(10)
         self.assertTrue(condition(), self.window.shell.toPlainText())
 
-    def test_terminal_start_saves_and_sends_the_generated_script(self):
-        self.window.snapshot['document']['network']['addresses']['dut_up']['ip'] = '192.0.2.60'
-        self.window.mark_dirty()
-        with patch.object(self.window.shell, 'run_command') as execute:
-            self.window.start_environment()
-        self.assertEqual(load_environment(self.root / ENV)['network']['addresses']['dut_up']['ip'], '192.0.2.60')
-        execute.assert_called_once_with(['bash', str(self.root / 'network.sh'), 'start', 'linux'], self.root)
-        self.assertTrue(self.window.terminal_dock.isVisible())
-        self.assertNotIn('구성 완료', self.window.runtime_label.text())
-
-    def test_stop_uses_saved_script_without_saving_current_edits(self):
-        self.assertTrue(self.window.save())
-        original = (self.root / ENV).read_bytes()
-        self.window.snapshot['document']['name'] = 'unsaved change'
-        self.window.mark_dirty()
-        with patch.object(self.window.shell, 'run_command') as execute:
-            self.window.stop_environment()
-        execute.assert_called_once_with(['bash', str(self.root / 'network.sh'), 'stop'], self.root)
-        self.assertEqual((self.root / ENV).read_bytes(), original)
-        self.assertTrue(self.window.dirty)
-
     def test_close_does_not_issue_a_network_stop(self):
         with patch.object(self.window.shell, 'run_command') as execute:
             self.window.close()
@@ -141,15 +120,6 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(self.window.shell.pid, pid)
         QTest.keyClick(self.window.shell, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
         self.wait_until(lambda: self.window.shell.can_execute)
-
-    def test_external_configuration_changes_are_not_silently_executed(self):
-        document = load_environment(self.root / ENV)
-        document['name'] = 'external-change'
-        save_environment(document, self.root / ENV)
-        with patch.object(self.window.shell, 'run_command') as execute:
-            self.window.start_environment()
-        execute.assert_not_called()
-        self.assertIn('외부에서 변경', self.window.runtime_output.toPlainText())
 
     def make_dogleg(self):
         # Rail editing needs an existing bend, independent of the default layout.

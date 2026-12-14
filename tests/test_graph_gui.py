@@ -166,9 +166,6 @@ class GraphGuiTests(unittest.TestCase):
         self.window.disconnect_action.trigger()
         self.assertFalse(self.window.snapshot['document']['links'])
         self.assertTrue(self.window.save())
-        with patch.object(self.window.shell, 'run_command') as execute:
-            self.window.start_environment()
-            execute.assert_called_once()
         self.assertIn('연결되지 않은', self.path.with_name('network.sh').read_text())
 
     def test_adding_ports_expands_saved_node_to_keep_all_cards_inside(self):
@@ -349,7 +346,6 @@ class GraphGuiTests(unittest.TestCase):
         self.assertIn(str(script), self.window.runtime_output.toPlainText())
         self.assertIn('start', self.window.runtime_output.toPlainText())
         self.assertIn('stop', self.window.runtime_output.toPlainText())
-        self.assertTrue(self.window.run_button.isVisible())
 
     def test_project_creation_and_save_keep_generated_code_in_sync(self):
         self.pair()

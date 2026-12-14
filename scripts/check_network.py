@@ -1,4 +1,4 @@
-"""Draw and execute a real veth network inside disposable Linux namespaces."""
+"""Observe a GUI-generated veth network inside disposable Linux namespaces."""
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -98,11 +98,14 @@ def inside(output, outer):
             raise RuntimeError(f'{action} 실패: {result.stderr}')
         return result
 
+    def network(*args, check=True):
+        return subprocess.run(['bash', str(project / 'network.sh'), *args], check=check, timeout=25)
+
     def start():
+        network('start', 'linux')
+        network('check', 'linux')
+        assert (state / 'active').exists()
         wait(lambda: window.shell.can_execute)
-        window.run_button.click()
-        wait(lambda: window.shell.can_execute)
-        assert (state / 'active').exists(), window.shell.toPlainText()
         expected = load_environment(definition)
         observed = {}
         for id, port in expected['ports'].items():
@@ -118,7 +121,7 @@ def inside(output, outer):
         assert window.observation is not None, window.runtime_output.toPlainText()
         for id in expected['ports']:
             assert window.items[id].observed_label == 'UP'
-        report['cases'].append({'case': 'GUI → PTY → generated network.sh → real namespaces/veth', 'observed': observed})
+        report['cases'].append({'case': 'GUI observes namespaces and veth prepared by the generated script', 'observed': observed})
 
     def echo_check(client_namespace, server_namespace, address):
         log_path = output / ((server_namespace or 'host') + '-echo.log')
@@ -158,8 +161,7 @@ def inside(output, outer):
         original = definition.read_bytes()
         definition.write_text('{invalid JSON')
         assert (state / 'active').exists()
-        window.stop_button.click()
-        wait(lambda: window.shell.can_execute)
+        network('stop')
         stopped()
         definition.write_bytes(original)
         report['cases'].append({'case': 'stop uses frozen definition after source corruption'})
@@ -173,26 +175,19 @@ def inside(output, outer):
         start()
         assert not Path('/run/netns/draw-b').exists()
         echo_check('draw-a', 'draw-c', '198.18.0.2')
-        window.stop_button.click()
-        wait(lambda: window.shell.can_execute)
+        network('stop')
         stopped()
         report['cases'].append({'case': 'GUI rewires A–B to A–C and restarts the changed network'})
 
         start()
-        subprocess.run(['bash', str(project / 'network.sh'), 'stop'], check=True)
-        stopped()
-        report['cases'].append({'case': 'GUI start and external network.sh stop share ownership'})
-
-        start()
         window.close()
         assert Path('/run/netns/draw-a').exists() and (state / 'active').exists()
+        network('check', 'linux')
+        network('stop')
+        stopped()
+        report['cases'].append({'case': 'closing the viewer leaves the network ready for the consumer'})
         window = MainWindow(definition)
         window.show()
-        wait(lambda: window.shell.can_execute)
-        window.stop_button.click()
-        wait(lambda: window.shell.can_execute)
-        stopped()
-        report['cases'].append({'case': 'closing GUI keeps network; reopened GUI stops the same script-owned resources'})
 
         document = load_environment(definition)
         # Existing resources must survive a rejected start.
@@ -226,16 +221,14 @@ def inside(output, outer):
         manual = subprocess.Popen(['ip', 'netns', 'exec', 'draw-a', 'sleep', '60'])
         try:
             wait(lambda: str(manual.pid) in subprocess.check_output(['ip', 'netns', 'pids', 'draw-a'], text=True).split())
-            window.stop_button.click()
-            wait(lambda: window.shell.can_execute)
+            assert network('stop', check=False).returncode != 0
             assert (state / 'active').exists()
             assert Path('/run/netns/draw-a').exists() and Path('/run/netns/draw-c').exists()
             assert manual.poll() is None
         finally:
             manual.kill()
             manual.wait(timeout=5)
-        window.stop_button.click()
-        wait(lambda: window.shell.can_execute)
+        network('stop')
         stopped()
         report['cases'].append({'case': 'attached process is preserved; cleanup retry succeeds after its exit'})
 
@@ -248,10 +241,10 @@ def inside(output, outer):
         link['a'], link['b'] = link['b'], link['a']
         save_environment(host, definition)
         window.reload()
+        assert window.save()
         start()
         echo_check('draw-c', '', '198.18.0.1')
-        window.stop_button.click()
-        wait(lambda: window.shell.can_execute)
+        network('stop')
         stopped()
         report['cases'].append({'case': 'namespace↔host veth, reversed JSON endpoints, owned cleanup'})
         report['cleanup'] = True
@@ -259,7 +252,7 @@ def inside(output, outer):
     finally:
         (output / 'gui.log').write_text(window.runtime_output.toPlainText())
         if (state / 'active').exists():
-            subprocess.run(['bash', str(project / 'network.sh'), 'stop'], check=True)
+            network('stop')
         wait(lambda: not window.shell.busy)
         with patch('bjvnet.gui.app.QMessageBox.question', return_value=QMessageBox.StandardButton.Discard):
             window.close()

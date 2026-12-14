@@ -12,11 +12,11 @@
 - 터미널 회귀 검사: 실제 PTY 입력·TTY 판별·비밀번호 무표시·Ctrl+C, 공백·따옴표가 있는 경로와 인자, 조회 정의의 임시 사본과 결과 전달·정리. 일반 검사는 네트워크를 시작하지 않는다.
 - 상태 관측 회귀 검사: 실행 기록 없는 자원 조회, 권한 오류·부재 구분, 주소·종류 불일치, 미저장 편집본 조회와 응답 지연 시 폐기, QNX 호스트·게스트 구분.
 - `scripts/check_network_scripts.py`: 독립 user/net/mount/PID namespace에서 GUI 생성·저장, Linux/QNX 호스트 망, 실제 TCP/UDP echo, 폴더 이동, 설정 불일치 거절, 중복 기동 거절, 사용 중인 namespace 보존, 부분 실패 정리와 forwarding/NAT 반환.
-- `scripts/check_network.py`: 격리 환경에서 GUI로 노드·포트·연결을 만들고 실행·통신·연결 변경·재실행·종료를 확인.
+- `scripts/check_network.py`: 격리 환경에서 GUI로 만든 노드·포트·연결을 외부 실행기에서 기동하고, GUI 조회·통신·재실행·종료를 확인.
 
 두 실기동 검사는 호스트 기본 망이나 외부 프로젝트를 변경하지 않는다. 입력 소스와 외부 namespace가 바뀌지 않았는지도 결과에 기록한다. 보고서는 `build/`에 남긴다.
 
-`scripts/check_network_scripts.py`는 스크립트로 만든 기존 망을 GUI 하단 터미널의 읽기 전용 상태 명령으로 조회한다. 기동 전 부재·기동 후 UP·DOWN 전환·주소 불일치·종료 후 부재와 QNX TAP/게스트 구분을 확인한다. `scripts/check_network.py`는 GUI → PTY → 생성된 `network.sh` 경로와 현재 자원 표시의 일치를 확인한다. GUI를 닫아도 망이 유지되고 다시 연 GUI에서 같은 스크립트로 종료되는지도 확인한다.
+`scripts/check_network_scripts.py`는 스크립트로 만든 기존 망을 GUI 하단 터미널의 읽기 전용 상태 명령으로 조회한다. 기동 전 부재·기동 후 UP·DOWN 전환·주소 불일치·종료 후 부재와 QNX TAP/게스트 구분을 확인한다. `scripts/check_network.py`는 생성한 `network.sh`로 외부에서 망을 준비하고 GUI의 현재 자원 표시와 비교한다. GUI를 닫은 뒤에도 외부 실행기에서 준비 확인과 망 종료가 가능해야 한다.
 
 스크립트 실기동 검사는 보조 파일 누락 시 망 변경 전 거절, 실행 당시 보조 파일 사본 보관, 현재 JSON 손상·보조 폴더 누락 후에도 기존 망 종료를 확인한다. 재생성한 스크립트로 이전 실행을 종료하는 경우와 프로젝트 폴더 전체 이동도 포함한다.
 
