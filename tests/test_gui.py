@@ -474,6 +474,8 @@ class NativeTests(unittest.TestCase):
         def edit():
             dialog = self.app.activeModalWidget()
             self.assertIsInstance(dialog, EnvironmentEditor)
+            dialog.endpoint_target.setCurrentIndex(dialog.endpoint_target.findData('linux'))
+            dialog.endpoint_version.setCurrentIndex(dialog.endpoint_version.findData(2))
             for pointer, value in ((('network', 'addresses', 'dut_up', 'ip'), '192.0.2.60'),
                                    (('network', 'linux', 'router'), 'gui-uplink'), (('execution', 'qnx', 'cpus'), '3'),
                                    (('execution', 'qnx', 'memory_mb'), '768')):
@@ -503,6 +505,10 @@ class NativeTests(unittest.TestCase):
         self.assertFalse(self.window.dirty)
         document = load_environment(self.root / ENV)
         self.assertEqual(document['execution']['qnx']['cpus'], 3)
+        self.assertEqual(document['endpoint_output'], {'target': 'linux', 'version': 2})
+        endpoints = json.loads((self.root / 'endpoints.json').read_text())
+        self.assertEqual(endpoints['format'], 'bjvnet-endpoints-v2')
+        self.assertNotIn('qnx', endpoints)
         self.window.reload()
         self.assertEqual(self.window.panels['dut'].pos(), QPointF(600, 400))
         self.assertEqual(self.window.items['router'].entity['name'], 'gui-uplink')

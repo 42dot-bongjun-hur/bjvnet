@@ -226,13 +226,20 @@ def _write(path, text, mode):
 
 
 def _project_endpoints(document):
+    output = document.get('endpoint_output', {'target': 'all', 'version': 1})
+    version = output['version']
+
     def node(namespace, interfaces):
-        return {'namespace': namespace, 'interfaces': interfaces}
+        if version == 1:
+            return {'namespace': namespace, 'interfaces': interfaces}
+        if namespace:
+            return {'location': 'linux_namespace', 'namespace': namespace, 'interfaces': interfaces}
+        return {'location': 'qnx_guest' if namespace is None else 'host', 'interfaces': interfaces}
 
     data = {
         '_note': ('자동 생성한 접속 정보입니다. environment.json을 수정한 뒤 GUI에서 저장하면 '
                   '이 파일과 network.sh, network-support/가 함께 갱신됩니다. 이 파일은 읽기 전용으로 사용하세요.'),
-        'format': 'bjvnet-endpoints-v1',
+        'format': f'bjvnet-endpoints-v{version}',
     }
     if document['schema_version'] == 2:
         nodes = {key: node(value['namespace'], {}) for key, value in document['nodes'].items()}
@@ -244,7 +251,8 @@ def _project_endpoints(document):
     else:
         network = document['network']
         addresses = {role: value['ip'] for role, value in network['addresses'].items()}
-        for target in ('linux', 'qnx'):
+        targets = ('linux', 'qnx') if output['target'] == 'all' else (output['target'],)
+        for target in targets:
             links = network[target]
             if target == 'linux':
                 upper, lower, dut_up, dut_down = (links[key] for key in ('router', 'peer', 'up', 'down'))
@@ -424,7 +432,7 @@ def save_project(path, document=None, *, overwrite=False):
         raise FileExistsError('endpoints.json의 심볼릭 링크는 갱신하지 않습니다')
     if endpoints_path.exists():
         try:
-            if json.loads(endpoints_path.read_text())['format'] != 'bjvnet-endpoints-v1':
+            if json.loads(endpoints_path.read_text())['format'] not in ('bjvnet-endpoints-v1', 'bjvnet-endpoints-v2'):
                 raise ValueError('unknown endpoint format')
         except (OSError, ValueError, TypeError, KeyError) as exc:
             raise FileExistsError('기존 endpoints.json은 bjVNet 생성물이 아닙니다') from exc

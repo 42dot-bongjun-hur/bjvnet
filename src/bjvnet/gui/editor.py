@@ -117,13 +117,30 @@ class EnvironmentEditor(QDialog):
         self.tree.setItemDelegate(_ValueEditor(self.tree))
         self.fields = {}
         paths = [tuple(pointer.strip('/').split('/')) for pointer in pointers] if pointers else None
+        self.endpoint_target = self.endpoint_version = None
+        if paths is None:
+            form = QFormLayout()
+            output = document.get('endpoint_output', {'target': 'all', 'version': 1})
+            if document['schema_version'] == 1:
+                self.endpoint_target = QComboBox()
+                self.endpoint_target.addItem('Linux 및 QNX', 'all')
+                self.endpoint_target.addItem('Linux만', 'linux')
+                self.endpoint_target.addItem('QNX만', 'qnx')
+                self.endpoint_target.setCurrentIndex(self.endpoint_target.findData(output['target']))
+                form.addRow('접속 정보 출력 대상', self.endpoint_target)
+            self.endpoint_version = QComboBox()
+            self.endpoint_version.addItem('v1 · 기존 프로그램 호환', 1)
+            self.endpoint_version.addItem('v2 · 실행 위치 명시', 2)
+            form.addRow('접속 정보 형식', self.endpoint_version)
+            self.endpoint_version.setCurrentIndex(self.endpoint_version.findData(output['version']))
+            layout.addLayout(form)
         advanced_paths = {('execution',), ('network', 'nat_prefix'), ('network', 'broadcast_ip'),
                           ('network', 'addresses', 'probe')}
         advanced_items = []
         def add(parent, values, path=()):
             for key, value in values.items():
                 pointer = path + (key,)
-                if not paths and pointer in (('layout',), ('schema_version',), ('udp_relays',)):
+                if not paths and pointer in (('layout',), ('schema_version',), ('udp_relays',), ('endpoint_output',)):
                     continue
                 if paths and not any(pointer[:len(p)] == p or p[:len(pointer)] == pointer for p in paths):
                     continue
@@ -169,6 +186,14 @@ class EnvironmentEditor(QDialog):
         # Commit any active cell editor before reading the field values.
         _commit_edits(self.tree)
         document = deepcopy(self.document)
+        if self.endpoint_version is not None:
+            target = self.endpoint_target.currentData() if self.endpoint_target is not None else (
+                document.get('endpoint_output', {}).get('target', 'all'))
+            output = {'target': target, 'version': self.endpoint_version.currentData()}
+            if output == {'target': 'all', 'version': 1}:
+                document.pop('endpoint_output', None)
+            else:
+                document['endpoint_output'] = output
         try:
             for pointer, (item, kind) in self.fields.items():
                 value = item.text(1)

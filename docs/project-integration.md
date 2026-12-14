@@ -65,7 +65,16 @@ target-project/
 
 망의 시작·확인·종료만 호출하는 실행기는 JSON을 직접 읽지 않아도 된다. 앱에 배치나 접속 정보가 필요하면 `endpoints.json`에서 해당 값만 읽는다. 프로젝트가 관리하는 서버와 노드의 연결 관계는 기존 앱 설정에 둔다.
 
-`endpoints.json`은 GUI 저장 시 갱신되는 읽기용 파일이다. `format` 값은 `bjvnet-endpoints-v1`이다. `linux` 또는 `qnx`의 `nodes`에서 필요한 노드를 선택한다. 자유 Linux 망은 작성한 노드 ID를 사용하고, 라우팅 예제는 `host`, `dut`, `peer`를 사용한다. `namespace`는 빈 문자열이면 기본 호스트 공간, `null`이면 QNX 게스트를 뜻한다. `interfaces`는 인터페이스 이름별 IPv4 목록이며, 라우팅 구성의 `forwarded_ports`는 외부 접근에 쓰는 TCP·UDP 포트다.
+`endpoints.json`은 GUI 저장 시 갱신되는 읽기용 파일이다. `linux` 또는 `qnx`의 `nodes`에서 필요한 노드를 선택한다. 자유 Linux 망은 작성한 노드 ID를 사용하고, 라우팅 예제는 `host`, `dut`, `peer`를 사용한다. `interfaces`는 인터페이스 이름별 IPv4 목록이며, 라우팅 구성의 `forwarded_ports`는 외부 접근에 쓰는 TCP·UDP 포트다.
+
+Linux만 사용하는 라우팅 프로젝트는 **환경 편집 → 접속 정보 출력 대상 → Linux만**을 선택해 QNX 접속 정보를 생략할 수 있다. 이 선택은 접속 정보에 적용된다. 스크립트가 지원하는 기동 대상은 네트워크 정의가 정한다.
+
+| 접속 정보 형식 | 실행 위치 |
+|---|---|
+| `bjvnet-endpoints-v1` | 기존 기본값. `namespace`의 빈 문자열은 호스트, 이름은 Linux namespace, `null`은 QNX 게스트 |
+| `bjvnet-endpoints-v2` | `location`의 `host`·`linux_namespace`·`qnx_guest`로 구분. 이름이 있는 Linux namespace에만 `namespace` 필드 제공 |
+
+기존 프로그램에서 `bjvnet-endpoints-v1`을 요구하면 v1을 선택한다. 버전 확인과 실행 위치 해석을 v2에 맞춰 변경한 뒤 **접속 정보 형식 → v2 · 실행 위치 명시**를 선택한다. 저장하면 접속 정보와 그 무결성을 확인하는 스크립트가 함께 갱신된다. [편집 설정](environment-format.md#접속-정보-출력)
 
 예를 들어 [Linux 예제](../examples/linux-veth/endpoints.json)에서 서버가 오른쪽 노드에 있다면 `linux.nodes.right.namespace`와 필요한 주소 `linux.nodes.right.interfaces.net0[0]`만 읽는다. 배치·NAT 규칙·QEMU 매핑·중계 설정은 이 파일에 포함되지 않는다. 네트워크 값을 바꿀 때는 편집용 `environment.json`을 GUI에서 열고 저장한다.
 

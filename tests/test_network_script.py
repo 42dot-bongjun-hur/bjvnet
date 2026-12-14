@@ -113,6 +113,37 @@ class NetworkScriptTests(unittest.TestCase):
             self.assertIn('endpoints.json', result.stderr)
         self.assertFalse((self.folder / '.network.state').exists())
 
+    def test_endpoint_output_can_filter_targets_and_use_explicit_locations(self):
+        path = self.folder / 'environment.json'
+        source = ROOT / 'examples/linux-qnx-routed/environment.json'
+        document = load_environment(source)
+
+        def save_endpoints():
+            save_project(path, document, overwrite=True)
+            return json.loads(path.with_name('endpoints.json').read_text())
+
+        document['endpoint_output'] = {'target': 'linux', 'version': 1}
+        compatible = save_endpoints()
+        self.assertEqual(compatible['format'], 'bjvnet-endpoints-v1')
+        self.assertNotIn('qnx', compatible)
+        self.assertEqual(compatible['linux']['nodes']['host']['namespace'], '')
+        self.assertEqual(compatible['linux']['nodes']['dut']['namespace'], document['nodes']['linux'])
+
+        document['endpoint_output']['version'] = 2
+        explicit = save_endpoints()
+        self.assertEqual(explicit['format'], 'bjvnet-endpoints-v2')
+        self.assertNotIn('qnx', explicit)
+        nodes = explicit['linux']['nodes']
+        self.assertEqual(nodes['host']['location'], 'host')
+        self.assertNotIn('namespace', nodes['host'])
+        self.assertEqual(nodes['dut']['location'], 'linux_namespace')
+        self.assertEqual(nodes['dut']['namespace'], document['nodes']['linux'])
+
+        document['endpoint_output']['target'] = 'all'
+        guest = save_endpoints()['qnx']['nodes']['dut']
+        self.assertEqual(guest['location'], 'qnx_guest')
+        self.assertNotIn('namespace', guest)
+
     def test_guest_network_settings_follow_the_same_json(self):
         document = load_environment(ROOT / 'examples/linux-qnx-routed/environment.json')
         document['network']['qnx']['up']['nic'] = 'guest-upper'
