@@ -501,8 +501,11 @@ class NativeTests(unittest.TestCase):
         def edit():
             dialog = self.app.activeModalWidget()
             self.assertIsInstance(dialog, EnvironmentEditor)
-            dialog.endpoint_target.setCurrentIndex(dialog.endpoint_target.findData('linux'))
-            dialog.endpoint_version.setCurrentIndex(dialog.endpoint_version.findData(2))
+            linux = next(button for button in dialog.endpoint_target.buttons() if button.property('value') == 'linux')
+            QTest.mouseClick(linux, Qt.MouseButton.LeftButton)
+            version = next(button for button in dialog.endpoint_version.buttons() if button.property('value') == 2)
+            version.setFocus()
+            QTest.keyClick(version, Qt.Key.Key_Space)
             for pointer, value in ((('network', 'addresses', 'dut_up', 'ip'), '192.0.2.60'),
                                    (('network', 'linux', 'router'), 'gui-uplink'), (('execution', 'qnx', 'cpus'), '3'),
                                    (('execution', 'qnx', 'memory_mb'), '768')):
@@ -547,7 +550,6 @@ class NativeTests(unittest.TestCase):
         original = json.loads((REFERENCE.parent / 'endpoints.json').read_text())['qnx']
         def edit():
             editor = self.app.activeModalWidget()
-            editor.endpoint_version.setCurrentIndex(editor.endpoint_version.findData(3))
             for key, value in {'tap': 'gui-tap', 'nic': 'gui-guest', 'netdev': 'gui-net0',
                                'mac': '02:00:00:00:00:44'}.items():
                 editor.fields[('network', 'qnx', 'up', key)][0].setText(1, value)
@@ -602,8 +604,34 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(Path(self.window.snapshot['root']), TEMPLATE)
         self.assertEqual(load_environment(TEMPLATE),
                          load_environment(ROOT / 'examples/linux-veth/environment.json'))
+        self.assertTrue(self.window.qnx_button.isHidden())
         self.assertTrue(self.window.save_action.isEnabled())
         self.assertEqual(len(self.window.items), 4)
+
+    def test_routed_views_follow_the_configured_endpoint_target(self):
+        self.assertTrue(self.window.linux_button.isVisible())
+        self.assertTrue(self.window.qnx_button.isVisible())
+        self.window.qnx_button.click()
+        self.assertEqual(self.window.target, 'qnx')
+        self.assertIn('라이선스', self.window.configuration_note.text())
+        self.assertIn('호스트', self.window.status_button.toolTip())
+
+        document = deepcopy(self.window.snapshot['document'])
+        path = self.root / ENV
+        for target, hidden, visible in (('linux', self.window.qnx_button, self.window.linux_button),
+                                        ('qnx', self.window.linux_button, self.window.qnx_button)):
+            with self.subTest(target=target):
+                document['endpoint_output']['target'] = target
+                save_environment(document, path)
+                self.window.reload()
+                self.assertEqual(self.window.target, target)
+                self.assertTrue(hidden.isHidden())
+                self.assertTrue(visible.isVisible() and visible.isChecked())
+
+        self.window.open_example()
+        self.assertEqual(self.window.target, 'linux')
+        self.assertTrue(self.window.qnx_button.isHidden())
+        self.assertNotIn('라이선스', self.window.configuration_note.text())
 
     def test_zoom_and_view_bounds_and_screenshots(self):
         output = Path(__file__).resolve().parents[1] / "build/qt-smoke"

@@ -7,7 +7,7 @@
 | Linux | 호스트 veth-uplink ↔ bjvnet-linux의 veth-up-dut | bjvnet-linux의 veth-down-dut ↔ bjvnet-peer의 veth-downlink |
 | QNX | 호스트 TAP tap-uplink → QEMU net0 → 게스트 vmx-uplink | bjvnet-peer의 TAP tap-downlink → QEMU net1 → 게스트 vmx-downlink |
 
-이 예제의 `endpoints.json`은 Linux와 QNX 접속 정보 v3을 제공합니다. 노드의 `ports`는 이름을 바꿔도 같은 ID로 접근할 수 있습니다. QNX VM의 Linux namespace와 상·하위 TAP ↔ 게스트 NIC 매핑은 `qnx.vm`에서 읽습니다. Linux 배포용 접속 정보만 필요하면 **환경 편집 → 접속 정보 출력 대상 → Linux만**을 선택해 저장합니다.
+이 예제의 `endpoints.json`은 Linux와 QNX 접속 정보 v3을 제공합니다. 노드의 `ports`는 이름을 바꿔도 같은 ID로 접근할 수 있습니다. QNX VM의 Linux namespace와 상·하위 TAP ↔ 게스트 NIC 매핑은 `qnx.vm`에서 읽습니다. Linux 배포용 접속 정보만 필요하면 **환경 편집 → 구성 보기·접속 정보 대상 → Linux만**을 선택해 저장합니다.
 
 주소는 상위 노드 `198.18.1.1/32`, 하위 노드 `198.18.2.1/24`, Peer `198.18.2.2/24`입니다. 호스트 송신·프로브는 `198.18.0.1/32`, `198.18.0.2/32`이며 TCP/UDP 예제 포트는 7000입니다. 처음 배치할 때만 GUI **환경 편집**에서 실행 호스트의 NIC와 외부 클라이언트 IP를 확인합니다. 샘플 값은 `host.interface=eth0`, `host.windows_ip=192.0.2.1`입니다. 값을 바꾸면 저장해 생성물을 갱신합니다. 앱이 쓸 주소와 포워딩 포트는 `endpoints.json`에 대상별로 표시됩니다.
 

@@ -3,9 +3,9 @@ from copy import deepcopy
 import json
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QAbstractItemDelegate, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QAbstractItemDelegate, QButtonGroup, QCheckBox, QComboBox, QDialog,
+                               QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QRadioButton, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from bjvnet.config import validate_environment
 
@@ -121,19 +121,28 @@ class EnvironmentEditor(QDialog):
         if paths is None:
             form = QFormLayout()
             output = document.get('endpoint_output', {'target': 'all', 'version': 1})
+
+            def add_choices(label, choices, selected):
+                row = QHBoxLayout()
+                group = QButtonGroup(self)
+                for text, value in choices:
+                    button = QRadioButton(text)
+                    button.setProperty('value', value)
+                    group.addButton(button)
+                    button.setChecked(value == selected)
+                    row.addWidget(button)
+                row.addStretch()
+                form.addRow(label, row)
+                return group
+
             if document['schema_version'] == 1:
-                self.endpoint_target = QComboBox()
-                self.endpoint_target.addItem('Linux 및 QNX', 'all')
-                self.endpoint_target.addItem('Linux만', 'linux')
-                self.endpoint_target.addItem('QNX만', 'qnx')
-                self.endpoint_target.setCurrentIndex(self.endpoint_target.findData(output['target']))
-                form.addRow('접속 정보 출력 대상', self.endpoint_target)
-            self.endpoint_version = QComboBox()
-            self.endpoint_version.addItem('v1 · 기존 프로그램 호환', 1)
-            self.endpoint_version.addItem('v2 · 실행 위치 명시', 2)
-            self.endpoint_version.addItem('v3 · 포트 ID와 QNX 연결', 3)
-            form.addRow('접속 정보 형식', self.endpoint_version)
-            self.endpoint_version.setCurrentIndex(self.endpoint_version.findData(output['version']))
+                self.endpoint_target = add_choices(
+                    '구성 보기·접속 정보 대상',
+                    (('Linux 및 QNX', 'all'), ('Linux만', 'linux'), ('QNX만', 'qnx')), output['target'])
+            self.endpoint_version = add_choices(
+                '접속 정보 형식',
+                (('v1 · 기존 프로그램 호환', 1), ('v2 · 실행 위치 명시', 2), ('v3 · 포트 ID와 QNX 연결', 3)),
+                output['version'])
             layout.addLayout(form)
         advanced_paths = {('execution',), ('network', 'nat_prefix'), ('network', 'broadcast_ip'),
                           ('network', 'addresses', 'probe')}
@@ -188,9 +197,10 @@ class EnvironmentEditor(QDialog):
         _commit_edits(self.tree)
         document = deepcopy(self.document)
         if self.endpoint_version is not None:
-            target = self.endpoint_target.currentData() if self.endpoint_target is not None else (
-                document.get('endpoint_output', {}).get('target', 'all'))
-            output = {'target': target, 'version': self.endpoint_version.currentData()}
+            target = document.get('endpoint_output', {}).get('target', 'all')
+            if self.endpoint_target is not None:
+                target = self.endpoint_target.checkedButton().property('value')
+            output = {'target': target, 'version': self.endpoint_version.checkedButton().property('value')}
             if output == {'target': 'all', 'version': 1}:
                 document.pop('endpoint_output', None)
             else:

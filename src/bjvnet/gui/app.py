@@ -118,7 +118,7 @@ class MainWindow(QMainWindow):
         title = QLabel("시험 환경 구성")
         title.setStyleSheet("font-size:24px; font-weight:700; color:#233c55")
         header.addWidget(title)
-        self.project_label = QLabel("  Linux / QNX")
+        self.project_label = QLabel()
         header.addWidget(self.project_label)
         header.addStretch()
         header.addWidget(QLabel("네트워크 설정 편집 · 현재 자원 조회"))
@@ -151,7 +151,8 @@ class MainWindow(QMainWindow):
 
         tabs = QHBoxLayout()
         self.group = QButtonGroup(self)
-        self.linux_button, self.qnx_button = QPushButton("Linux · 04"), QPushButton("QNX · 03")
+        self.linux_button, self.qnx_button = QPushButton("Linux"), QPushButton("QNX 게스트")
+        self.qnx_button.setToolTip('Linux 호스트의 QEMU/TAP 연결 구성입니다. QNX 이미지·드라이버와 필요한 라이선스는 프로젝트에서 준비합니다.')
         for button, target in ((self.linux_button, "linux"), (self.qnx_button, "qnx")):
             button.setCheckable(True)
             self.group.addButton(button)
@@ -161,7 +162,8 @@ class MainWindow(QMainWindow):
         tabs.addStretch()
         self.service_label = QLabel()
         tabs.addWidget(self.service_label)
-        tabs.addWidget(QLabel("   파일 기반 구성"))
+        self.configuration_note = QLabel()
+        tabs.addWidget(self.configuration_note)
         layout.addLayout(tabs)
 
         runtime_row = QHBoxLayout()
@@ -171,7 +173,6 @@ class MainWindow(QMainWindow):
         self.status_button = QPushButton('상태 확인')
         self.status_button.clicked.connect(self.check_runtime_status)
         runtime_row.addWidget(self.status_button)
-        self.status_button.setToolTip('실행하지 않고 현재 정의의 namespace·NIC·TAP을 조회합니다. 터미널에서 인증·조회한 결과만 표시합니다.')
         runtime_row.addStretch(1)
         layout.addLayout(runtime_row)
         self.observation_label = QLabel('현재 망: 조회하지 않음 · 상태 확인으로 기존 자원을 조회할 수 있습니다.')
@@ -476,6 +477,11 @@ class MainWindow(QMainWindow):
         self.json_path.clear()
         self.json_locations.clear()
         self.service_label.clear()
+        self.project_label.clear()
+        self.configuration_note.clear()
+        self.status_button.setToolTip('')
+        self.linux_button.hide()
+        self.qnx_button.hide()
         for action in (self.json_action, self.edit_action, self.save_action, self.save_as_action):
             action.setEnabled(False)
         self.error.hide()
@@ -523,7 +529,8 @@ class MainWindow(QMainWindow):
             self.append_runtime_output('\n프로젝트 준비 완료 · 수정할 파일은 environment.json입니다.\n'
                                        + '\n'.join(str(path) for path in outputs)
                                        + '\nGUI 저장 시 network.sh·endpoints.json·보조 파일도 갱신됩니다.\n'
-                                         'Linux 시작: ./network.sh start linux\n준비 확인: ./network.sh check linux\n종료: ./network.sh stop\n')
+                                       + f'시작: ./network.sh start {self.target}\n준비 확인: ./network.sh check {self.target}\n'
+                                         '종료: ./network.sh stop\n')
             self.detail_tabs.setCurrentWidget(self.runtime_output)
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.warning(self, '프로젝트 생성 실패', str(exc))
@@ -649,28 +656,35 @@ class MainWindow(QMainWindow):
         for action in self.graph_actions:
             action.setEnabled(graph)
         self.graph_hint.setText('  포트 연결: 두 포트를 차례로 선택' if graph
-                                else '  기존 Linux/QNX 네트워크(v1) · 자유 편집은 새 네트워크(v2)에서 시작하세요')
+                                else '  고정 라우팅 망(v1) · 자유 편집은 새 네트워크(v2)에서 시작하세요')
 
 
     def change_view(self, target):
         self.remember_layout()
         self.target = target
-        self.linux_button.setChecked(target == "linux")
-        self.qnx_button.setChecked(target == "qnx")
         if self.snapshot:
             self.render_view()
 
     def render_view(self):
-        if self.snapshot['document']['schema_version'] == 2:
+        document = self.snapshot['document']
+        graph = document['schema_version'] == 2
+        profile = 'linux' if graph else document.get('endpoint_output', {}).get('target', 'all')
+        if profile != 'all':
+            self.target = profile
+        self.linux_button.setVisible(not graph and profile != 'qnx')
+        self.qnx_button.setVisible(profile != 'linux')
+        self.linux_button.setChecked(self.target == 'linux')
+        self.qnx_button.setChecked(self.target == 'qnx')
+        qnx = self.target == 'qnx'
+        self.configuration_note.setText('QEMU/TAP 구성 · QNX 이미지·드라이버·라이선스 별도 준비' if qnx else '파일 기반 구성')
+        self.status_button.setToolTip('Linux 호스트의 namespace·TAP을 조회합니다. QNX 게스트 상태는 별도로 확인하세요.' if qnx else
+                                      '실행하지 않고 현재 정의의 Linux namespace·인터페이스를 조회합니다.')
+        if graph:
             self.render_network()
             return
-        self.linux_button.setVisible(True)
-        self.qnx_button.setVisible(True)
         self.help_note.setText(self.example_help)
-        document = self.snapshot['document']
-        self.project_label.setText('  ' + document['name'] + ' · Linux / QNX')
-        self.linux_button.setText('Linux')
-        self.qnx_button.setText('QNX')
+        platform = {'all': 'Linux / QNX 게스트', 'linux': 'Linux', 'qnx': 'QNX 게스트'}[profile]
+        self.project_label.setText('  ' + document['name'] + ' · ' + platform)
         view = self.snapshot["views"][self.target]
         data = {e["id"]: e for e in view["entities"]}
         if self.selected not in data:
@@ -1274,11 +1288,6 @@ class MainWindow(QMainWindow):
     def render_network(self):
         self.rendering_network = True
         try:
-            self.target = 'linux'
-            self.linux_button.setChecked(True)
-            self.qnx_button.setChecked(False)
-            self.linux_button.setVisible(False)
-            self.qnx_button.setVisible(False)
             self.help_note.setText('노드 추가 → 포트 추가 → 포트 연결 → 저장 → 실행 스크립트·접속 정보 생성\n'
                                    '이름·주소 더블클릭: 편집 · 박스 드래그/모서리: 이동·크기 · 동그라미: 접점 · 선의 네모 손잡이: 꺾임\n'
                                    '구성도는 파일 정의입니다. 실제 자원과 주소는 상태 확인 후 상세에서 확인하세요.')

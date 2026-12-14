@@ -306,7 +306,9 @@ sudo ip netns exec bjvnet-net-a ./build/echo/echo check 198.18.0.6 7000 'hello a
 
 ## QNX와 다음 단계
 
-QNX는 Linux 호스트의 QEMU/TAP 대상입니다. 자유 Linux 그래프에 QNX 노드를 추가하는 기능은 아직 제공하지 않습니다. [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/README.md)의 v1 구성을 별도 폴더에 복사하고, 실제 호스트 NIC·외부 클라이언트 주소·QEMU 이미지 경로를 환경에 맞게 편집하세요.
+**QNX 게스트** 화면은 Linux 호스트의 QEMU/TAP 구성을 편집합니다. [Linux/QNX 라우팅 예제](../examples/linux-qnx-routed/README.md)의 v1 구성을 별도 폴더에 복사하고, 호스트 NIC와 주소를 환경에 맞게 편집하세요. 라우팅 구성에서 **환경 편집 → 구성 보기·접속 정보 대상 → Linux만**을 선택하면 QNX 보기를 숨길 수 있습니다. 자유 Linux 그래프는 Linux만 표시합니다.
+
+실제 QNX 게스트 실행에 필요한 이미지·드라이버·SDK와 사용 목적에 맞는 라이선스는 프로젝트에서 준비합니다. [QNX 라이선스 안내](https://www.qnx.com/company/howtobuy.html)
 
 QNX 구성에서 `network.sh start qnx`는 호스트 TAP을 준비하고 QEMU 참고 명령을 출력합니다. 준비한 VM은 사용자가 별도로 부팅합니다. vmxnet3 드라이버와 NIC가 준비된 게스트에는 생성된 `guest-network.sh`를 적용하고, QNX용으로 빌드한 echo를 따로 실행합니다. 종료 순서는 **게스트 echo → VM → 호스트 `network.sh stop`**입니다.
 
