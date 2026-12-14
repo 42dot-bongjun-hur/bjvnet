@@ -1,21 +1,13 @@
 # Linux / QNX 상·하위 라우팅·NAT 네트워크
 
-이 예제는 응용 프로토콜 없이 호스트 ↔ 대상 노드 ↔ 하위 Peer의 네트워크를 표현합니다. 설정은 [environment.json](environment.json) 하나이며 GUI 저장 시 network.sh와 network-support/의 보조 파일도 갱신됩니다. 다른 프로젝트에 가져갈 때는 보조 폴더도 함께 복사합니다. 기본 사용법은 [ENVIRONMENT.md](ENVIRONMENT.md)를 따릅니다.
+이 예제는 응용 프로토콜 없이 호스트 ↔ 대상 노드 ↔ 하위 Peer의 네트워크를 표현합니다. 설정은 [environment.json](environment.json) 하나이며 GUI 저장 시 network.sh와 network-support/의 보조 파일도 갱신됩니다. 실행 배포에는 `network.sh`, [endpoints.json](endpoints.json), `network-support/`를 함께 사용합니다. GUI로 수정할 때는 `environment.json`을 엽니다. 기본 사용법은 [ENVIRONMENT.md](ENVIRONMENT.md)를 따릅니다.
 
 | 보기 | 상위 링크 | 하위 링크 |
 |---|---|---|
 | Linux | 호스트 veth-uplink ↔ bjvnet-linux의 veth-up-dut | bjvnet-linux의 veth-down-dut ↔ bjvnet-peer의 veth-downlink |
 | QNX | 호스트 TAP tap-uplink → QEMU net0 → 게스트 vmx-uplink | bjvnet-peer의 TAP tap-downlink → QEMU net1 → 게스트 vmx-downlink |
 
-주소는 상위 노드 `198.18.1.1/32`, 하위 노드 `198.18.2.1/24`, Peer `198.18.2.2/24`입니다. 호스트 송신·프로브는 `198.18.0.1/32`, `198.18.0.2/32`이며 TCP/UDP 예제 포트는 7000입니다. 외부 클라이언트 `192.0.2.1`과 host.interface는 사용하는 실제 호스트 환경에 맞춰 GUI에서 변경합니다.
-
-```sh
-./examples/linux-qnx-routed/network.sh start linux
-./examples/linux-qnx-routed/network.sh stop
-
-./examples/linux-qnx-routed/network.sh start qnx
-./examples/linux-qnx-routed/network.sh stop
-```
+주소는 상위 노드 `198.18.1.1/32`, 하위 노드 `198.18.2.1/24`, Peer `198.18.2.2/24`입니다. 호스트 송신·프로브는 `198.18.0.1/32`, `198.18.0.2/32`이며 TCP/UDP 예제 포트는 7000입니다. 처음 배치할 때만 GUI **환경 편집**에서 실행 호스트의 NIC와 외부 클라이언트 IP를 확인합니다. 샘플 값은 `host.interface=eth0`, `host.windows_ip=192.0.2.1`입니다. 값을 바꾸면 저장해 생성물을 갱신합니다. 앱이 쓸 주소와 포워딩 포트는 `endpoints.json`에 대상별로 표시됩니다.
 
 생성 스크립트는 echo 서버와 VM을 자동 실행하지 않습니다. 이 폴더의 [echo.c](echo.c)로 두 OS의 TCP/UDP를 확인합니다. QNX 이미지는 images/qnx-ifs.bin, images/qnx-disk.qcow2 위치를 기본으로 참고하며 프로젝트에 맞게 JSON에서 바꿉니다. 이미지·SDK는 포함하지 않습니다.
 
@@ -33,6 +25,7 @@ GUI에서 **UDP 방송 중계… → 중계 추가**를 선택하면 현재 보�
 mkdir -p build/echo
 cc -std=c99 -Wall -Wextra -O2 examples/linux-qnx-routed/echo.c -o build/echo/echo
 ./examples/linux-qnx-routed/network.sh start linux
+./examples/linux-qnx-routed/network.sh check linux
 sudo ip netns exec bjvnet-linux ./build/echo/echo server 0.0.0.0 7000
 ```
 
@@ -66,6 +59,7 @@ qcc -std=c99 -Wall -Wextra examples/linux-qnx-routed/echo.c -o build/echo/echo-q
 
 ```sh
 ./examples/linux-qnx-routed/network.sh start qnx
+./examples/linux-qnx-routed/network.sh check qnx
 ```
 
 출력된 QEMU 참고 명령으로 준비한 VM을 별도로 부팅합니다. vmxnet3 드라이버와 vmx0/vmx1이 준비된 게스트에 이미 생성된 아래 설정 파일과 `echo-qnx` 바이너리를 전달합니다. 이 단계에서 bjVNet 패키지를 다시 실행할 필요는 없습니다.

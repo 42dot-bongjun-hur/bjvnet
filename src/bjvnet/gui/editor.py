@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QAbstractItemDelegate, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemDelegate, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
@@ -117,15 +117,21 @@ class EnvironmentEditor(QDialog):
         self.tree.setItemDelegate(_ValueEditor(self.tree))
         self.fields = {}
         paths = [tuple(pointer.strip('/').split('/')) for pointer in pointers] if pointers else None
+        advanced_paths = {('execution',), ('network', 'nat_prefix'), ('network', 'broadcast_ip'),
+                          ('network', 'addresses', 'probe')}
+        advanced_items = []
         def add(parent, values, path=()):
             for key, value in values.items():
-                if key == 'layout':
-                    continue
                 pointer = path + (key,)
+                if not paths and pointer in (('layout',), ('schema_version',), ('udp_relays',)):
+                    continue
                 if paths and not any(pointer[:len(p)] == p or p[:len(pointer)] == pointer for p in paths):
                     continue
                 item = QTreeWidgetItem(parent, [key, '' if isinstance(value, dict) else json.dumps(value, ensure_ascii=False) if isinstance(value, list) else str(value)])
                 item.setToolTip(0, '/' + '/'.join(pointer))
+                if not paths and pointer in advanced_paths:
+                    advanced_items.append(item)
+                    item.setHidden(True)
                 if isinstance(value, dict):
                     add(item, value, pointer)
                     item.setExpanded(True)
@@ -133,6 +139,13 @@ class EnvironmentEditor(QDialog):
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
                     self.fields[pointer] = (item, type(value))
         add(self.tree, document)
+        if advanced_items:
+            advanced = QCheckBox('고급 생성 설정 표시')
+            def show_advanced(checked):
+                for item in advanced_items:
+                    item.setHidden(not checked)
+            advanced.toggled.connect(show_advanced)
+            layout.addWidget(advanced)
         layout.addWidget(self.tree)
         self.error = QLabel()
         self.error.setWordWrap(True)

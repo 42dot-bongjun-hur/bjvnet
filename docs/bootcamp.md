@@ -91,14 +91,14 @@ pwd
 ## 3. GUI에서 내 프로젝트 저장하기
 
 1. **Linux veth 예제 열기**를 누릅니다.
-2. **프로젝트 예제 만들기…**를 누릅니다.
+2. **프로젝트 폴더 만들기…**를 누릅니다.
 3. 2단계의 저장소 경로 안에서 `build/first-network` 폴더를 선택합니다. 폴더 선택창에서는 직접 절대 경로로 이동해도 됩니다.
 4. 상단 **환경 정의 파일**이 이 폴더의 `environment.json`으로 바뀌었는지 확인합니다.
 5. 노드 박스를 조금 움직이고 **Ctrl+S**를 누릅니다. **설정 다시 읽기**를 눌러 위치가 유지되는지 확인합니다.
 
 [![프로젝트 폴더 선택창에서 build 아래 first-network를 선택한 GUI](images/bootcamp/select-project-folder.png)](images/bootcamp/select-project-folder.png)
 
-**프로젝트 예제 만들기…**의 폴더 선택 화면입니다. `first-network`를 선택하고 **Choose**를 눌러 프로젝트를 만듭니다.
+**프로젝트 폴더 만들기…**의 폴더 선택 화면입니다. `first-network`를 선택하고 **Choose**를 눌러 프로젝트를 만듭니다.
 
 첫 실습에서는 IP와 namespace 이름을 바꾸지 않습니다. 터미널 A에서 저장 결과도 확인합니다.
 
@@ -108,9 +108,9 @@ ls build/first-network
 
 [![ls 명령으로 ENVIRONMENT.md, environment.json, network.sh 세 파일을 확인한 터미널](images/bootcamp/project-files.png)](images/bootcamp/project-files.png)
 
-위 캡처는 보조 폴더 도입 전에 기본 파일을 확인한 화면입니다. 현재는 실행에 필요한 `network-support/`도 함께 생성됩니다.
+위 캡처는 보조 폴더 도입 전에 기본 파일을 확인한 화면입니다. 현재는 실행에 필요한 `network-support/`와 앱용 접속 정보 `endpoints.json`도 함께 생성됩니다.
 
-**확인:** `environment.json`, `network.sh`, `ENVIRONMENT.md`, `network-support/`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트와 보조 파일도 갱신됩니다. 생성 파일은 직접 편집하지 않습니다. 다른 위치로 옮길 때는 보조 폴더도 함께 복사합니다.
+**확인:** `environment.json`, `endpoints.json`, `network.sh`, `ENVIRONMENT.md`, `network-support/`가 있습니다. 편집 원본은 JSON 하나이며, GUI 저장 시 스크립트와 보조 파일도 갱신됩니다. 생성 파일은 직접 편집하지 않습니다. 다른 위치로 옮길 때는 보조 폴더도 함께 복사합니다.
 
 | 노드 | namespace | 인터페이스 | IPv4/prefix |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 # 두 Linux namespace의 veth 연결
 
-Linux namespace 두 개를 veth 하나로 직접 연결하는 기본 예제입니다. GUI의 **Linux veth 예제 열기**와 같은 구성이며, 설정 원본은 [environment.json](environment.json)입니다. GUI 저장 시 `network.sh`와 `network-support/`의 보조 파일도 갱신됩니다. 다른 프로젝트에 가져갈 때는 보조 폴더도 함께 복사합니다.
+Linux namespace 두 개를 veth 하나로 직접 연결하는 기본 예제입니다. GUI의 **Linux veth 예제 열기**와 같은 구성이며, 설정 원본은 [environment.json](environment.json)입니다. GUI 저장 시 `network.sh`와 `network-support/`의 보조 파일도 갱신됩니다. 바로 실행하려면 `network.sh`, [endpoints.json](endpoints.json), `network-support/`를 함께 복사합니다. GUI로 수정할 때는 `environment.json`을 엽니다.
 
 ```text
 bjvnet-net-a                                  bjvnet-net-b
@@ -9,26 +9,27 @@ net0 · 198.18.0.1/30 ─────── veth ─────── net0 · 1
 
 프로젝트 적용 방법은 [ENVIRONMENT.md](ENVIRONMENT.md), 처음부터 순서대로 진행하려면 [따라 하기 가이드](../../docs/user-guide.md)를 참고하세요.
 
-## 망 시작과 echo 빌드
+## 망 시작
 
-아래 명령은 이 예제 폴더에서 실행합니다. Bash·Python 3·iproute2·flock·sha256sum·sudo와 C 컴파일러가 필요합니다.
+저장소 루트에서 시작합니다. 망 실행에는 Bash·시스템 Python 3·iproute2·flock·sha256sum과 관리자 권한이 필요합니다.
 
 ```sh
 cd examples/linux-veth
-mkdir -p build
-cc -std=c99 -Wall -Wextra -O2 echo.c -o build/echo
 ./network.sh start linux
+./network.sh check linux
 ```
 
-`NETWORK_READY`가 나오면 링크·주소 구성이 확인된 것입니다. 서버는 아직 시작되지 않았습니다.
+`NETWORK_READY`가 나오면 링크·주소 구성이 확인된 것입니다. 아래 echo 서버와 클라이언트는 프로젝트의 앱 실행을 예시합니다. 접속 위치와 IP는 `endpoints.json`의 `linux.nodes.left`와 `linux.nodes.right`에서 확인할 수 있습니다. 포트 7000은 echo 예제의 선택입니다.
 
 ## TCP/UDP 통신 확인
 
-[echo.c](echo.c)는 받은 데이터를 그대로 돌려주는 작은 서버와 원문 일치를 검사하는 클라이언트입니다. 이 예제의 통신 확인용 샘플이며 GUI나 응용 프로토콜에 의존하지 않습니다.
+[echo.c](echo.c)는 받은 데이터를 그대로 돌려주는 작은 서버와 원문 일치를 검사하는 클라이언트입니다. 아래 통신 실습에 C 컴파일러가 필요합니다.
 
 위 터미널에서 서버를 시작합니다.
 
 ```sh
+mkdir -p build
+cc -std=c99 -Wall -Wextra -O2 echo.c -o build/echo
 sudo ip netns exec bjvnet-net-b ./build/echo server 198.18.0.2 7000
 ```
 

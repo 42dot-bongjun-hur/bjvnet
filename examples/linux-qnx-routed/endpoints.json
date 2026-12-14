@@ -1,0 +1,73 @@
+{
+  "format": "bjvnet-endpoints-v1",
+  "linux": {
+    "nodes": {
+      "host": {
+        "namespace": "",
+        "interfaces": {
+          "veth-uplink": [
+            "198.18.0.1"
+          ]
+        }
+      },
+      "dut": {
+        "namespace": "bjvnet-linux",
+        "interfaces": {
+          "veth-up-dut": [
+            "198.18.1.1"
+          ],
+          "veth-down-dut": [
+            "198.18.2.1"
+          ]
+        }
+      },
+      "peer": {
+        "namespace": "bjvnet-peer",
+        "interfaces": {
+          "veth-downlink": [
+            "198.18.2.2"
+          ]
+        }
+      }
+    },
+    "forwarded_ports": {
+      "tcp": 7000,
+      "udp": 7000
+    }
+  },
+  "qnx": {
+    "nodes": {
+      "host": {
+        "namespace": "",
+        "interfaces": {
+          "tap-uplink": [
+            "198.18.0.1"
+          ]
+        }
+      },
+      "dut": {
+        "namespace": null,
+        "interfaces": {
+          "vmx-uplink": [
+            "198.18.1.1"
+          ],
+          "vmx-downlink": [
+            "198.18.2.1"
+          ]
+        }
+      },
+      "peer": {
+        "namespace": "bjvnet-peer",
+        "interfaces": {
+          "tap-downlink": [
+            "198.18.2.2"
+          ]
+        }
+      }
+    },
+    "forwarded_ports": {
+      "tcp": 7000,
+      "udp": 7000
+    }
+  }
+}

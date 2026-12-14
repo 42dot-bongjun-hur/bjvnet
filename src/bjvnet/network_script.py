@@ -225,8 +225,44 @@ def _write(path, text, mode):
         Path(pending).unlink(missing_ok=True)
 
 
-def _render_network(document, source, target, destination, *, project):
+def _project_endpoints(document):
+    def node(namespace, interfaces):
+        return {'namespace': namespace, 'interfaces': interfaces}
+
+    data = {'format': 'bjvnet-endpoints-v1'}
+    if document['schema_version'] == 2:
+        nodes = {key: node(value['namespace'], {}) for key, value in document['nodes'].items()}
+        for port in document['ports'].values():
+            nodes[port['node']]['interfaces'][port['name']] = [
+                str(IPv4Interface(address).ip) for address in port['addresses']
+            ]
+        data['linux'] = {'nodes': nodes}
+    else:
+        network = document['network']
+        addresses = {role: value['ip'] for role, value in network['addresses'].items()}
+        for target in ('linux', 'qnx'):
+            links = network[target]
+            if target == 'linux':
+                upper, lower, dut_up, dut_down = (links[key] for key in ('router', 'peer', 'up', 'down'))
+                namespace = document['nodes']['linux']
+            else:
+                upper, lower = (links[key]['tap'] for key in ('up', 'down'))
+                dut_up, dut_down = (links[key]['nic'] for key in ('up', 'down'))
+                namespace = None
+            data[target] = {
+                'nodes': {
+                    'host': node('', {upper: [addresses['snat']]}),
+                    'dut': node(namespace, {dut_up: [addresses['dut_up']], dut_down: [addresses['dut_down']]}),
+                    'peer': node(document['nodes']['peer'], {lower: [addresses['peer']]}),
+                },
+                'forwarded_ports': {'tcp': network['tcp_port'], 'udp': network['udp_port']},
+            }
+    return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
+
+
+def _render_network(document, source, target, destination, *, endpoints=None):
     validate_environment(document)
+    project = endpoints is not None
     if target not in ('linux', 'qnx') or (document['schema_version'] == 2 and target != 'linux'):
         raise ValueError('이 정의에서 지원하지 않는 네트워크 대상입니다')
     unavailable = ''
@@ -258,10 +294,17 @@ def _render_network(document, source, target, destination, *, project):
             support['guest-network.sh'] = guest_network(document)
         qemu = 'if [[ $target == qnx ]]; then\n' + _qemu(document) + '\nfi'
     support['.bjvnet-generated'] = json.dumps({'generator': 'bjvnet', 'files': sorted(support)}, indent=2) + '\n'
-    configuration = ''
+    configuration = '    python3 "$support_dir/check.py" configuration "$project_dir"/' \
+                    + shlex.quote(source.name) + ' ' + configuration_digest(document)
+    start_configuration = ''
     if project:
-        digest = configuration_digest(document)
-        configuration = '    python3 "$support_dir/check.py" configuration "$project_dir/environment.json" ' + digest
+        configuration = '\n'.join((
+            '    check_support_file endpoints.json ' + sha256(endpoints.encode()).hexdigest() + ' "$project_dir"',
+            '    if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then',
+            '    ' + configuration,
+            '    fi',
+        ))
+        start_configuration = configuration
     values = {name.upper(): content for name, content in sections.items()}
     values.update(DEFAULT_TARGET=target, TARGETS='linux' if document['schema_version'] == 2 else 'linux|qnx',
                   STATE_NAME=shlex.quote('.' + destination.stem + '.state'),
@@ -270,10 +313,9 @@ def _render_network(document, source, target, destination, *, project):
                   SUPPORT_FILES=shlex.join(list(support)),
                   SUPPORT_CHECKS='\n'.join('    check_support_file ' + shlex.quote(name) + ' '
                                            + sha256(content.encode()).hexdigest() for name, content in support.items()),
-                  CONFIGURATION_CHECK=configuration, UNAVAILABLE=unavailable, QEMU=qemu, CHECK=check,
+                  CONFIGURATION_CHECK=start_configuration, UNAVAILABLE=unavailable, QEMU=qemu, CHECK=check,
                   CHECK_SUPPORT='    check_support_file check.py ' + sha256(support['check.py'].encode()).hexdigest(),
-                  CHECK_CONFIGURATION='    python3 "$support_dir/check.py" configuration "$project_dir"/'
-                                      + shlex.quote(source.name) + ' ' + configuration_digest(document))
+                  CHECK_CONFIGURATION=configuration)
     template = (PACKAGE / 'templates/network-script.sh').read_text()
     # One substitution pass leaves user values containing template-like text intact.
     text = re.sub(r'__([A-Z_]+)__', lambda match: values[match[1]], template)
@@ -348,13 +390,13 @@ def _publish(parent, files, support_name):
             raise
 
 
-def export_network_script(document, source, target, destination, *, project=False):
+def export_network_script(document, source, target, destination):
     source = Path(source).resolve()
     destination = Path(destination).expanduser()
     destination = destination.parent.resolve() / destination.name
     if source == destination or destination.suffix != '.sh':
         raise ValueError('환경 JSON과 다른 .sh 파일을 선택하세요')
-    text, support = _render_network(document, source, target, destination, project=project)
+    text, support = _render_network(document, source, target, destination)
     name = destination.stem + '-support'
     files = {Path(name) / key: (value, 0o644) for key, value in support.items()}
     files[Path(destination.name)] = (text, 0o755)
@@ -369,12 +411,23 @@ def save_project(path, document=None, *, overwrite=False):
     if path.name != 'environment.json':
         raise ValueError('프로젝트 설정 파일 이름은 environment.json입니다')
     script, guide = path.with_name('network.sh'), path.with_name('ENVIRONMENT.md')
-    if not overwrite and (script.exists() or guide.exists() or (path.exists() and document is not None)):
+    endpoints_path = path.with_name('endpoints.json')
+    if not overwrite and (script.exists() or endpoints_path.exists() or guide.exists() or (path.exists() and document is not None)):
         raise FileExistsError('기존 프로젝트 파일은 덮어쓰지 않습니다. GUI의 파일 열기로 기존 environment.json을 여세요')
     if script.is_symlink() or (script.exists() and not _PROJECT_MARKER.search(script.read_text()[:200])):
         raise FileExistsError('기존 network.sh는 bjVNet 생성물이 아닙니다. 다른 폴더에 프로젝트를 저장하세요')
+    if endpoints_path.is_symlink():
+        raise FileExistsError('endpoints.json의 심볼릭 링크는 갱신하지 않습니다')
+    if endpoints_path.exists():
+        try:
+            if json.loads(endpoints_path.read_text())['format'] != 'bjvnet-endpoints-v1':
+                raise ValueError('unknown endpoint format')
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise FileExistsError('기존 endpoints.json은 bjVNet 생성물이 아닙니다') from exc
     document = document if document is not None else load_environment(path if path.exists() else TEMPLATE)
-    text, support = _render_network(document, path, 'linux', script, project=True)
+    validate_environment(document)
+    endpoints = _project_endpoints(document)
+    text, support = _render_network(document, path, 'linux', script, endpoints=endpoints)
     files = {}
     if overwrite or not path.exists():
         files[Path(path.name)] = (json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False) + '\n', 0o600)
@@ -382,5 +435,6 @@ def save_project(path, document=None, *, overwrite=False):
     if not guide.exists():
         files[Path(guide.name)] = ((PACKAGE / 'templates/ENVIRONMENT.md').read_text(), 0o644)
     files[Path(script.name)] = (text, 0o755)
+    files[Path(endpoints_path.name)] = (endpoints, 0o644)
     _publish(path.parent, files, 'network-support')
-    return [path, script, guide, path.with_name('network-support')]
+    return [path, script, endpoints_path, guide, path.with_name('network-support')]

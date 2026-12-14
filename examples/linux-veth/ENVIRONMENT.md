@@ -1,17 +1,18 @@
 # 네트워크 프로젝트 사용 가이드
 
-평소 수정할 파일은 **environment.json 하나**입니다. bjVNet으로 편집·저장하면 network.sh와 network-support/의 보조 파일도 함께 갱신됩니다. 프로젝트 폴더 전체를 함께 관리·복사합니다.
+평소 수정할 파일은 **environment.json 하나**입니다. bjVNet으로 편집·저장하면 `network.sh`, `endpoints.json`, `network-support/`가 함께 갱신됩니다. 실행 환경에는 이 세 항목을 함께 복사합니다. GUI에서 편집하는 곳에서는 `environment.json`도 보관합니다.
 
 | 파일 | 역할 |
 |---|---|
 | environment.json | 사용자 설정: 노드·NIC·주소·연결, 필요한 경우 QEMU 설정 |
+| endpoints.json | 자동 생성: 앱 실행기가 필요할 때 읽는 namespace·NIC·주소 |
 | network.sh | 자동 생성: 네트워크 시작·읽기 전용 확인·종료. 직접 수정하지 않음 |
 | ENVIRONMENT.md | 프로젝트 적용 가이드 |
 | network-support/check.py | 자동 생성: 설정 변경·호스트 주소 충돌 검사 |
 | network-support/qnx_vm.py | Linux/QNX 구성에 생성: 호스트 TAP의 열린 FD를 QEMU에 전달 |
 | network-support/guest-network.sh | 지원하는 QNX NIC 구성에 생성: 게스트 주소·경로 설정 |
 
-보조 폴더의 `.bjvnet-generated`는 생성 파일 목록입니다. 생성 파일은 직접 수정하지 않습니다. 별도 스크립트 내보내기는 `<스크립트 이름>-support/`를 함께 생성하므로 두 항목을 같이 옮깁니다.
+보조 폴더의 `.bjvnet-generated`는 생성 파일 목록입니다. 생성 파일은 직접 수정하지 않습니다.
 
 ## 시작과 종료
 
@@ -24,7 +25,7 @@
 
 Linux/QNX 구성(v1)은 같은 스크립트에서 `start qnx`도 선택할 수 있습니다. 자유 Linux 그래프(v2)는 Linux만 지원합니다. sudo 인증은 터미널에서 받습니다. 실행 시스템에는 Bash·iproute2·flock·sha256sum·Python 3가 필요하며 라우팅/NAT 구성에는 iptables가 필요합니다. GUI와 가상환경은 망 실행 시 필요하지 않습니다.
 
-`./network.sh check linux`는 현재 `environment.json`과 생성 정의의 일치를 확인한 뒤 namespace·인터페이스 UP·IPv4/prefix·필수 경로/NAT/forwarding을 조회합니다. 정상은 `NETWORK_CHECK_OK`와 종료 코드 0, 실패는 이유와 1입니다. 망이나 상태 파일을 변경하지 않으며 패키지 추가 설치 없이 프로젝트 파일만 사용합니다. 설정을 외부에서 바꿨다면 GUI에서 다시 읽고 저장해 생성물을 갱신합니다. QNX는 `check qnx`로 호스트 namespace·TAP·라우팅/NAT만 확인하며 게스트와 앱 통신은 별도입니다.
+`./network.sh check linux`는 생성된 접속 정보를 확인하고 `environment.json`이 있으면 생성 정의와 비교한 뒤 namespace·인터페이스 UP·IPv4/prefix·필수 경로/NAT/forwarding을 조회합니다. 정상은 `NETWORK_CHECK_OK`와 종료 코드 0, 실패는 이유와 1입니다. 망이나 상태 파일을 변경하지 않으며 패키지 추가 설치 없이 프로젝트 파일만 사용합니다. 설정을 외부에서 바꿨다면 GUI에서 다시 읽고 저장해 생성물을 갱신합니다. QNX는 `check qnx`로 호스트 namespace·TAP·라우팅/NAT만 확인하며 게스트와 앱 통신은 별도입니다.
 
 `NETWORK_READY`는 실제 링크·IPv4와 필요한 경로·NAT hook 확인까지 끝났다는 뜻입니다. **애플리케이션 준비나 통신 성공을 뜻하지 않습니다.** TCP/UDP echo 검사의 `ECHO_OK`는 별도 통신 결과입니다.
 
@@ -59,7 +60,7 @@ bjVNet은 네트워크 설정 생성기·뷰어이며, 서버·ECU 모델·VM의
 
 이미 준비된 망을 사용하는 프로젝트는 `check` 후 자신의 프로그램만 실행·종료하며 망 종료는 원래 관리 주체에 맡깁니다. `check` 성공은 소유권 인수가 아니고, 실패를 자동 `start`의 근거로 삼지 않습니다. `start` 실패 시 앱을 실행하거나 기존 망을 자동 종료하지 않습니다.
 
-프로젝트의 기존 설정은 앱 바이너리·실행 인자·시험 조건을 관리합니다. 스크립트만 호출한다면 이 JSON을 직접 읽을 필요가 없습니다. 앱에 namespace·NIC·IP가 필요할 때는 지원 스키마와 해당 필드만 확인해 인자로 전달합니다. 네트워크 준비는 스크립트의 종료 코드로 판단합니다.
+프로젝트의 기존 설정은 앱 바이너리·실행 인자·시험 조건을 관리합니다. 스크립트만 호출하는 실행기는 JSON을 읽을 필요가 없습니다. 앱에 namespace·NIC·IP가 필요할 때는 `endpoints.json`에서 선택한 대상과 해당 노드의 값을 읽어 인자로 전달합니다. 네트워크 준비는 스크립트의 종료 코드로 판단합니다.
 
 네트워크 생성 코드를 프로젝트 스크립트에 중복 작성하지 않습니다. 실패·중단 때도 같은 종료 순서를 따릅니다. 소유하지 않은 프로세스나 망은 인수하거나 종료하지 않습니다.
 
@@ -74,6 +75,6 @@ bjvnet init --environment /path/to/project/environment.json --with-script
 bjvnet-gui --environment /path/to/project/environment.json
 ```
 
-기본 프로젝트는 두 Linux namespace를 veth로 연결합니다. GUI의 **프로젝트 예제 만들기…**에서도 같은 프로젝트 구성을 생성합니다. 기존 파일은 초기화로 덮어쓰지 않습니다. Linux/QNX 구성은 배포 저장소의 `examples/linux-qnx-routed`를 참고합니다.
+기본 프로젝트는 두 Linux namespace를 veth로 연결합니다. GUI의 **프로젝트 폴더 만들기…**에서도 같은 프로젝트 구성을 생성합니다. 기존 파일은 초기화로 덮어쓰지 않습니다. Linux/QNX 구성은 배포 저장소의 `examples/linux-qnx-routed`를 참고합니다.
 
 생성된 `network.sh`에 포함된 bjVNet 코드에는 MIT 라이선스가 적용되며, 재배포할 때 스크립트 안의 고지를 유지합니다. 사용자 설정 데이터와 별도 응용 프로그램의 라이선스는 해당 프로젝트에서 정합니다.

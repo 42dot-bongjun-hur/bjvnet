@@ -2,6 +2,7 @@
 from pathlib import Path
 from copy import deepcopy
 from datetime import datetime, timezone
+import json
 import os
 import tempfile
 import unittest
@@ -200,7 +201,7 @@ class GraphGuiTests(unittest.TestCase):
     def test_json_only_save_creates_the_project_bundle(self):
         self.assertTrue(self.window.save())
         self.assertEqual({item.name for item in self.path.parent.iterdir()},
-                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
         a, b, pa, pb = self.pair()
         self.assertTrue(self.window.save())
         self.assertIn('netns draw-a', self.path.with_name('network.sh').read_text())
@@ -329,30 +330,16 @@ class GraphGuiTests(unittest.TestCase):
                                   for item in self.path.parent.rglob('*')
                                   if item.is_file() and path.parent not in item.parents})
         self.assertEqual({item.name for item in path.parent.iterdir()},
-                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
+                         {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
         self.assertEqual(load_environment(path), load_environment(self.path))
         self.assertNotIn(str(self.path.parent), path.with_name('network.sh').read_text())
-
-    def test_export_button_saves_gui_graph_without_starting_a_process(self):
-        self.pair()
-        script = self.path.parent / 'network export.sh'
-        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
-            with patch.object(self.window.shell, 'run_command') as start:
-                self.window.script_button.click()
-                start.assert_not_called()
-        self.assertFalse(self.window.dirty)
-        text = script.read_text()
-        self.assertIn('ip link add name net0 netns draw-a type veth peer name net0 netns draw-b', text)
-        self.assertIn(str(script), self.window.runtime_output.toPlainText())
-        self.assertIn('start', self.window.runtime_output.toPlainText())
-        self.assertIn('stop', self.window.runtime_output.toPlainText())
 
     def test_project_creation_and_save_keep_generated_code_in_sync(self):
         self.pair()
         folder = self.path.parent / 'consumer'
         with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(folder)):
             self.window.project_button.click()
-        self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'})
+        self.assertEqual({path.name for path in folder.iterdir()}, {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json'})
         self.assertEqual(self.window.snapshot['root'], str(folder / 'environment.json'))
         # Existing projects retain their management contract across brand changes.
         script = folder / 'network.sh'
@@ -364,10 +351,10 @@ class GraphGuiTests(unittest.TestCase):
         self.assertEqual(load_environment(folder / 'environment.json')['ports'][port]['name'], 'edited-port')
         self.assertIn('name edited-port', (folder / 'network.sh').read_text())
         self.assertIn('# bjvnet: project network', (folder / 'network.sh').read_text())
-        self.assertIn('network.sh', self.window.statusBar().currentMessage())
-        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(folder / 'network.sh'), '')):
-            self.window.script_button.click()
-        self.assertIn('# bjvnet: project network', (folder / 'network.sh').read_text())
+        self.assertIn('접속 정보', self.window.statusBar().currentMessage())
+        endpoints = json.loads((folder / 'endpoints.json').read_text())['linux']['nodes']
+        node = self.window.snapshot['document']['ports'][port]['node']
+        self.assertIn('edited-port', endpoints[node]['interfaces'])
 
 
 if __name__ == '__main__':

@@ -53,13 +53,13 @@ root=$project_dir
 support_dir="$(dirname -- "$script")"/network-support
 
 check_support_file() {
-    local name=$1 expected=$2 actual
-    [[ -f $support_dir/$name && ! -L $support_dir/$name ]] || {
-        echo "필수 보조 파일이 없거나 올바르지 않습니다: $support_dir/$name" >&2; exit 1;
+    local name=$1 expected=$2 directory=${3:-$support_dir} actual
+    [[ -f $directory/$name && ! -L $directory/$name ]] || {
+        echo "필수 보조 파일 또는 접속 정보가 없거나 올바르지 않습니다: $directory/$name" >&2; exit 1;
     }
-    actual=$(sha256sum < "$support_dir/$name")
+    actual=$(sha256sum < "$directory/$name")
     [[ ${actual%% *} == "$expected" ]] || {
-        echo "보조 파일이 변경됐습니다. GUI에서 다시 저장하세요: $support_dir/$name" >&2; exit 1;
+        echo "보조 파일 또는 접속 정보가 변경됐습니다. GUI에서 다시 저장하세요: $directory/$name" >&2; exit 1;
     }
 }
 
@@ -69,12 +69,18 @@ if [[ $action == start ]]; then
     check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
     check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
     check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9
-    python3 "$support_dir/check.py" configuration "$project_dir/environment.json" aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
+    check_support_file endpoints.json 93fe4b9c3b62bb1aae1e2ca53c6b625687ce85046232d04dcc57777f3fdfd3f9 "$project_dir"
+    if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
+        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
+    fi
 fi
 if [[ $action == check ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
     check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
-    python3 "$support_dir/check.py" configuration "$project_dir"/environment.json aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
+    check_support_file endpoints.json 93fe4b9c3b62bb1aae1e2ca53c6b625687ce85046232d04dcc57777f3fdfd3f9 "$project_dir"
+    if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
+        python3 "$support_dir/check.py" configuration "$project_dir"/environment.json aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
+    fi
 fi
 if (( EUID != 0 )); then
     if [[ $action == check ]]; then

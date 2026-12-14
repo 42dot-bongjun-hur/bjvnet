@@ -52,13 +52,13 @@ root=$project_dir
 support_dir="$(dirname -- "$script")"/__SUPPORT_DIRECTORY__
 
 check_support_file() {
-    local name=$1 expected=$2 actual
-    [[ -f $support_dir/$name && ! -L $support_dir/$name ]] || {
-        echo "필수 보조 파일이 없거나 올바르지 않습니다: $support_dir/$name" >&2; exit 1;
+    local name=$1 expected=$2 directory=${3:-$support_dir} actual
+    [[ -f $directory/$name && ! -L $directory/$name ]] || {
+        echo "필수 보조 파일 또는 접속 정보가 없거나 올바르지 않습니다: $directory/$name" >&2; exit 1;
     }
-    actual=$(sha256sum < "$support_dir/$name")
+    actual=$(sha256sum < "$directory/$name")
     [[ ${actual%% *} == "$expected" ]] || {
-        echo "보조 파일이 변경됐습니다. GUI에서 다시 저장하세요: $support_dir/$name" >&2; exit 1;
+        echo "보조 파일 또는 접속 정보가 변경됐습니다. GUI에서 다시 저장하세요: $directory/$name" >&2; exit 1;
     }
 }
 

@@ -82,7 +82,7 @@ jobs:
               definition = Path(directory) / 'environment.json'
               save_project(definition, load_environment(TEMPLATE))
               assert all((definition.parent / name).is_file() for name in
-                         ('environment.json', 'network.sh', 'ENVIRONMENT.md'))
+                         ('environment.json', 'endpoints.json', 'network.sh', 'ENVIRONMENT.md'))
               assert (definition.parent / 'network-support/check.py').is_file()
           print('Installed wheel: CLI, GUI and project templates OK; no network started')
           PY

@@ -20,6 +20,8 @@ GUI에서 편집·저장 → network.sh start → 프로그램 실행·echo 확�
 
 ## 설치와 실행
 
+버전을 고정해 사용하려면 [1.0.0 소스 배포](https://github.com/42dot-bongjun-hur/bjvnet/releases/tag/v1.0.0)를 받으세요. 예제 실행에는 GUI 설치가 필요 없습니다.
+
 Python 3.10+와 PySide6 Qt Widgets를 사용합니다.
 
 ```sh
@@ -46,21 +48,22 @@ echo C 소스는 Linux/QNX 공용이며, Linux에서 빌드·통신을 검증했
 
 ## 프로젝트에서 사용
 
-대상 프로젝트는 생성 폴더와 `network.sh start/check/stop`을 사용합니다. 실행 시 bjVNet 설치·GUI 상주·공유 가상환경은 필요하지 않습니다. 서버·ECU 모델·테스트 프로그램의 설정은 프로젝트가 관리합니다. 네트워크 값이 필요한 앱만 실행기에 해당 JSON 필드를 연결합니다. **[생성기 역할과 대상 프로젝트 연동 규칙](docs/project-integration.md)**을 연동과 기능 추가의 기준으로 사용합니다.
+대상 프로젝트는 생성 폴더와 `network.sh start/check/stop`을 사용합니다. 실행 시 bjVNet 설치·GUI 상주·공유 가상환경은 필요하지 않습니다. 서버·ECU 모델·테스트 프로그램의 설정은 프로젝트가 관리합니다. 네트워크 값이 필요한 앱만 실행기에 `endpoints.json`의 해당 값을 연결합니다. **[생성기 역할과 대상 프로젝트 연동 규칙](docs/project-integration.md)**을 연동과 기능 추가의 기준으로 사용합니다.
 
-GUI의 **프로젝트 예제 만들기…**로 폴더를 선택하면 프로젝트 파일과 보조 폴더가 생깁니다.
+GUI의 **프로젝트 폴더 만들기…**로 폴더를 선택하면 프로젝트 파일과 보조 폴더가 생깁니다.
 
 ```text
 my-project/
-├── environment.json   # 사용자 설정: GUI에서 수정
+├── environment.json   # 생성기 설정: GUI에서 수정
+├── endpoints.json     # 선택적 앱 입력: 자동 생성 접속 정보
 ├── network.sh         # 자동 생성: 직접 수정하지 않음
 ├── ENVIRONMENT.md     # 프로젝트 적용 가이드
 └── network-support/   # 자동 생성: 설정 검사·필요한 QNX 보조 파일
 ```
 
-JSON을 편집·저장하면 스크립트와 보조 파일도 갱신됩니다. JSON만 있는 폴더에 저장하거나 다른 폴더에 `environment.json`으로 저장해도 전체 구성을 준비합니다. 기존 프로젝트 가이드와 직접 작성한 파일은 보존합니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash와 실제 Python·셸 보조 파일입니다. 프로젝트 폴더를 함께 복사하면 GUI 설치 없이 터미널에서 실행합니다.
+JSON을 편집·저장하면 스크립트와 보조 파일도 갱신됩니다. JSON만 있는 폴더에 저장하거나 다른 폴더에 `environment.json`으로 저장해도 전체 구성을 준비합니다. 기존 프로젝트 가이드와 직접 작성한 파일은 보존합니다. 생성물은 설정값과 ip/iptables 명령을 읽을 수 있는 Bash와 실제 Python·셸 보조 파일입니다. 실행 환경에는 `network.sh`, `endpoints.json`, `network-support/`를 함께 가져갑니다. GUI에서 수정할 환경에는 `environment.json`도 보관합니다.
 
-`network-support/check.py`는 설정 변경과 호스트 주소 충돌을 검사합니다. Linux/QNX 구성에는 `qnx_vm.py`와 지원하는 NIC의 `guest-network.sh`도 생성합니다. 시작 전에 보조 파일 누락·변경을 확인하며, 실행 당시 스크립트와 보조 파일을 상태 폴더에 보관하므로 재저장 후에도 기존 망을 종료할 수 있습니다. 별도 스크립트 내보내기는 `<스크립트 이름>-support/`를 함께 생성합니다.
+`network-support/check.py`는 설정 변경과 호스트 주소 충돌을 검사합니다. Linux/QNX 구성에는 `qnx_vm.py`와 지원하는 NIC의 `guest-network.sh`도 생성합니다. 시작 전에 보조 파일 누락·변경을 확인하며, 실행 당시 스크립트와 보조 파일을 상태 폴더에 보관하므로 재저장 후에도 기존 망을 종료할 수 있습니다.
 
 ```sh
 ./network.sh start linux

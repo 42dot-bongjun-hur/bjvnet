@@ -1,0 +1,23 @@
+{
+  "format": "bjvnet-endpoints-v1",
+  "linux": {
+    "nodes": {
+      "left": {
+        "namespace": "bjvnet-net-a",
+        "interfaces": {
+          "net0": [
+            "198.18.0.1"
+          ]
+        }
+      },
+      "right": {
+        "namespace": "bjvnet-net-b",
+        "interfaces": {
+          "net0": [
+            "198.18.0.2"
+          ]
+        }
+      }
+    }
+  }
+}

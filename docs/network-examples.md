@@ -24,7 +24,7 @@ UDP 중계 실기동도 `scripts/check_network_scripts.py`에 포함한다. 독�
 
 ## 생성 스크립트로 준비 확인
 
-`./network.sh check linux` 또는 `check qnx`는 JSON과 생성 정의 일치, namespace·인터페이스 UP·IP/prefix와 필수 경로/NAT/forwarding을 읽기 전용으로 확인한다. 성공 0, 실패 이유와 1이며 상태 기록·GUI·추가 패키지 설치에 의존하지 않는다. QNX는 호스트만 확인하며 통신 성공은 echo 등으로 별도 확인한다.
+`./network.sh check linux` 또는 `check qnx`는 접속 정보 해시와 편집용 JSON이 있을 때 그 일치 여부, namespace·인터페이스 UP·IP/prefix와 필수 경로/NAT/forwarding을 읽기 전용으로 확인한다. 성공 0, 실패 이유와 1이며 상태 기록·GUI·추가 패키지 설치에 의존하지 않는다. QNX는 호스트만 확인하며 통신 성공은 echo 등으로 별도 확인한다.
 
 ## 실행 전 현재 자원 조회
 

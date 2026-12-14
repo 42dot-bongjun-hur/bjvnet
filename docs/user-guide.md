@@ -72,7 +72,7 @@ bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PyS
 실제 서버·ECU 모델이 있는 프로젝트에 적용할 때는 [대상 프로젝트 연동 규칙](project-integration.md)을 기준으로 합니다. bjVNet으로 생성 폴더를 준비한 뒤, 해당 프로젝트의 실행기가 `start/check/stop`과 자신의 프로그램 기동·종료를 관리합니다. GUI를 계속 켜둘 필요는 없습니다.
 
 1. GUI에서 **Linux veth 예제 열기**를 누릅니다.
-2. **프로젝트 예제 만들기…**를 누릅니다.
+2. **프로젝트 폴더 만들기…**를 누릅니다.
 3. 앞에서 만든 `~/bootcamp/bjvnet/build/first-network` 폴더를 선택합니다.
 4. 상단 **환경 정의 파일**이 해당 폴더의 `environment.json`으로 바뀌었는지 확인합니다.
 
@@ -81,6 +81,7 @@ bjVNet은 소스로 배포하며, 위 명령으로 사용자 가상환경에 PyS
 ```text
 build/first-network/
 ├── environment.json
+├── endpoints.json
 ├── network.sh
 ├── ENVIRONMENT.md
 └── network-support/
@@ -88,7 +89,7 @@ build/first-network/
     └── .bjvnet-generated
 ```
 
-평소 수정할 원본은 `environment.json` 하나입니다. GUI에서 **저장** 또는 **Ctrl+S**를 누르면 `network.sh`와 보조 파일도 함께 갱신됩니다. 생성된 스크립트·보조 파일은 직접 편집하지 않습니다. `ENVIRONMENT.md`는 프로젝트 적용 가이드이며, 이후 GUI 저장에서도 기존 내용을 보존합니다. 보조 파일이 빠지거나 바뀌면 시작을 거절하므로 GUI에서 다시 저장합니다.
+평소 수정할 원본은 `environment.json` 하나입니다. GUI에서 **저장** 또는 **Ctrl+S**를 누르면 `network.sh`, 접속 정보 `endpoints.json`, 보조 폴더를 함께 갱신합니다. 생성된 스크립트·보조 파일은 직접 편집하지 않습니다. `ENVIRONMENT.md`는 프로젝트 적용 가이드이며, 이후 GUI 저장에서도 기존 내용을 보존합니다. 보조 파일이 빠지거나 바뀌면 시작을 거절하므로 GUI에서 다시 저장합니다.
 
 이 안내는 Git에 포함되지 않는 `build/` 아래에 연습 파일을 만듭니다. 실제 프로젝트에 적용할 때는 원하는 프로젝트 폴더를 선택하고 보조 폴더를 포함한 전체 구성을 함께 관리·복사하세요. 실행 중인 망은 먼저 종료합니다.
 

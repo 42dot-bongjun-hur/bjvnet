@@ -1,4 +1,4 @@
-"""Verify GUI-exported standalone scripts inside disposable Linux namespaces."""
+"""Verify generated scripts inside disposable Linux namespaces."""
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -248,8 +248,8 @@ def inside(output, outer):
         if target == 'qnx':
             window.change_view('qnx')
         application.processEvents()
-        with patch('bjvnet.gui.app.QFileDialog.getSaveFileName', return_value=(str(script), '')):
-            window.script_button.click()
+        from bjvnet.network_script import export_network_script
+        export_network_script(window.snapshot['document'], source, target, script)
         application.processEvents()
         assert script.is_file()
         window.grab().save(str(folder / 'gui.png'))

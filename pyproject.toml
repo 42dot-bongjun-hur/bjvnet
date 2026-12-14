@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bjvnet"
-version = "0.1.0"
-description = "Build and test virtual networks on Linux and WSL2"
+version = "1.0.0"
+description = "Design virtual networks and generate portable Linux scripts"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSES/*.txt"]
