@@ -65,19 +65,19 @@ check_support_file() {
 
 if [[ $action == start ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
-    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
     check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
     check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
     check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9
-    check_support_file endpoints.json 93fe4b9c3b62bb1aae1e2ca53c6b625687ce85046232d04dcc57777f3fdfd3f9 "$project_dir"
+    check_support_file endpoints.json 1fa7f53e13e77a37b2aa6f549bc2f1c36923ec53e12e0ba45d76348164f712eb "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
         python3 "$support_dir/check.py" configuration "$project_dir"/environment.json aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
     fi
 fi
 if [[ $action == check ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
-    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
-    check_support_file endpoints.json 93fe4b9c3b62bb1aae1e2ca53c6b625687ce85046232d04dcc57777f3fdfd3f9 "$project_dir"
+    check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
+    check_support_file endpoints.json 1fa7f53e13e77a37b2aa6f549bc2f1c36923ec53e12e0ba45d76348164f712eb "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
         python3 "$support_dir/check.py" configuration "$project_dir"/environment.json aa67ced8377346644b287b4901380be84cb2f22faecfe4f57d8033cdc73b0711
     fi
@@ -259,7 +259,7 @@ for name in check.py qnx_vm.py guest-network.sh .bjvnet-generated; do
     cp -- "$support_dir/$name" "$lab/support/$name"
 done
 support_dir="$lab/support"
-    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
     check_support_file qnx_vm.py 6529c86d8779844077c87de96184078a4c819c154872f8fc9f069dc9a1cde055
     check_support_file guest-network.sh f632a50c0981683ae5e424598aa7e126ce71b584ef9933486fae00b959b597ee
     check_support_file .bjvnet-generated e75d4b21a95aa63cf8c01dcd9dae481f38acb5b5e4e8cdd01e1059584c49c6d9

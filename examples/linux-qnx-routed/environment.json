@@ -1,4 +1,5 @@
 {
+  "_note": "이 파일이 편집 원본입니다. GUI에서 저장하면 endpoints.json, network.sh, network-support/가 함께 갱신됩니다. 텍스트 편집기로 수정했다면 GUI에서 다시 열고 저장한 뒤 같은 저장에서 나온 파일을 배포하세요.",
   "schema_version": 1,
   "name": "Linux / QNX routed network",
   "host": {

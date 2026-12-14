@@ -65,17 +65,17 @@ check_support_file() {
 
 if [[ $action == start ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
-    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
     check_support_file .bjvnet-generated 50dbc1fb3ef90939adf539dbf1d6e818e239288401caaa7758ce3f5d4716e5e8
-    check_support_file endpoints.json 38303a39f7460219abd1056f2e4046cddd59a675f374f9705d1b8366a50fa2b9 "$project_dir"
+    check_support_file endpoints.json 3a02882870f9a99b1be2f70459c0b3e5b5147b48f2111524c4ef1144cd493b5e "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
         python3 "$support_dir/check.py" configuration "$project_dir"/environment.json 13c1f887fc223bbad75930e8bc20fcb534d494b7c3fbe54bd42b95ac7fd3a257
     fi
 fi
 if [[ $action == check ]]; then
     [[ ! -L $support_dir ]] || { echo '보조 폴더의 심볼릭 링크는 지원하지 않습니다.' >&2; exit 1; }
-    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
-    check_support_file endpoints.json 38303a39f7460219abd1056f2e4046cddd59a675f374f9705d1b8366a50fa2b9 "$project_dir"
+    check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
+    check_support_file endpoints.json 3a02882870f9a99b1be2f70459c0b3e5b5147b48f2111524c4ef1144cd493b5e "$project_dir"
     if [[ -e $project_dir/environment.json || -L $project_dir/environment.json ]]; then
         python3 "$support_dir/check.py" configuration "$project_dir"/environment.json 13c1f887fc223bbad75930e8bc20fcb534d494b7c3fbe54bd42b95ac7fd3a257
     fi
@@ -134,7 +134,7 @@ for name in check.py .bjvnet-generated; do
     cp -- "$support_dir/$name" "$lab/support/$name"
 done
 support_dir="$lab/support"
-    check_support_file check.py ea0a15243ce2909b54acbb074b06aaddeae641e015ce1d5eb31d2e538e7f9e02
+    check_support_file check.py d57f24d598048318b1b99f93b27caef58897ffca65f23998f65baffbcc0f0d60
     check_support_file .bjvnet-generated 50dbc1fb3ef90939adf539dbf1d6e818e239288401caaa7758ce3f5d4716e5e8
 readlink /proc/self/ns/net > "$lab/netns"
 readlink /proc/self/ns/mnt > "$lab/mntns"

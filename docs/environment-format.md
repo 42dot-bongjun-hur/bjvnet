@@ -1,5 +1,7 @@
 # environment.json 계약
 
+두 JSON 파일의 첫 `_note`는 사람이 읽는 안내 문자열이다. 기존 파일은 이 필드 없이 열 수 있다. 텍스트 편집기로 `environment.json`을 수정했다면 GUI에서 다시 열고 저장해 `endpoints.json`·`network.sh`·`network-support/`를 함께 갱신한다.
+
 [생성기 역할과 대상 프로젝트 연동 규칙](project-integration.md)을 함께 따른다. 이 문서는 설정 데이터 구조를 정의하며, 대상 프로젝트의 실행 연결점은 생성 폴더의 `network.sh start/check/stop`이다. 프로그램 실행에 필요한 설정 필드만 참조하고 내부 모듈·상태 기록을 연동 API로 사용하지 않는다.
 
 저장 결과는 `environment.json`, `endpoints.json`, `network.sh`, `ENVIRONMENT.md`, `network-support/`로 구성한다. 실행 배포에는 `network.sh`·`endpoints.json`·`network-support/`가 필요하다. GUI 저장 시 JSON·스크립트·필요한 보조 파일을 함께 갱신한다. 편집 원본은 JSON 하나이며 생성물은 직접 편집하지 않는다. 실행에는 Bash·iproute2·flock·sha256sum·Python 3, 라우팅/NAT에는 iptables가 필요하다.

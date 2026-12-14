@@ -86,7 +86,8 @@ class NetworkScriptTests(unittest.TestCase):
     def test_check_rejects_stale_json_before_privilege_or_state_creation(self):
         path = self.folder / 'environment.json'
         save_project(path)
-        document = load_environment(path)
+        document = json.loads(path.read_text())
+        self.assertEqual(next(iter(document)), '_note')
         document['ports']['left-port']['addresses'] = ['198.18.0.9/30']
         path.write_text(json.dumps(document))
         result = subprocess.run(['bash', str(path.with_name('network.sh')), 'check', 'linux'], capture_output=True, text=True)
@@ -94,6 +95,10 @@ class NetworkScriptTests(unittest.TestCase):
         self.assertIn('설정이 변경됐거나', result.stderr)
         self.assertNotIn('sudo', result.stderr)
         self.assertFalse(path.with_name('.network.state').exists())
+        save_project(path, overwrite=True)
+        endpoints = json.loads(path.with_name('endpoints.json').read_text())
+        self.assertEqual(next(iter(endpoints)), '_note')
+        self.assertEqual(endpoints['linux']['nodes']['left']['interfaces']['net0'], ['198.18.0.9'])
 
     def test_runtime_bundle_checks_endpoints_without_authoring_json(self):
         path = self.folder / 'environment.json'

@@ -9,7 +9,7 @@ import sys
 
 
 def configuration_digest(document):
-    configured = {key: value for key, value in document.items() if key != 'layout'}
+    configured = {key: value for key, value in document.items() if key not in ('layout', '_note')}
     return hashlib.sha256(json.dumps(configured, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 

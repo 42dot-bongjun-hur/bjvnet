@@ -8,6 +8,10 @@ import re
 import tempfile
 
 TEMPLATE = Path(__file__).with_name('templates') / 'environment.json'
+_ENVIRONMENT_NOTE = (
+    '이 파일이 편집 원본입니다. GUI에서 저장하면 endpoints.json, network.sh, network-support/가 함께 갱신됩니다. '
+    '텍스트 편집기로 수정했다면 GUI에서 다시 열고 저장한 뒤 같은 저장에서 나온 파일을 배포하세요.'
+)
 
 
 def _keys(value, names, pointer):
@@ -274,15 +278,21 @@ def load_environment(path):
             raise ValueError('환경 파일 크기 제한 1 MiB 초과')
         document = json.loads(raw.decode('utf-8'), object_pairs_hook=unique,
                               parse_constant=lambda value: (_ for _ in ()).throw(ValueError('유한하지 않은 JSON 값: ' + value)))
+        if isinstance(document, dict):
+            document.pop('_note', None)
         return validate_environment(document)
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f'{path.name}: 읽기 실패 ({exc})') from exc
 
 
+def _environment_json(document):
+    return json.dumps({'_note': _ENVIRONMENT_NOTE, **document}, ensure_ascii=False, indent=2, allow_nan=False) + '\n'
+
+
 def save_environment(document, path):
     validate_environment(document)
     path = Path(path).expanduser().resolve()
-    raw = (json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+    raw = _environment_json(document).encode('utf-8')
     descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name + '.', dir=path.parent)
     try:
         with os.fdopen(descriptor, 'wb') as stream:

@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import os
 
-from .config import TEMPLATE, load_environment, shell_values, validate_environment
+from .config import TEMPLATE, _environment_json, load_environment, shell_values, validate_environment
 from .graph import plan_network
 from .internal.check import configuration_digest
 PACKAGE = Path(__file__).resolve().parent
@@ -229,7 +229,11 @@ def _project_endpoints(document):
     def node(namespace, interfaces):
         return {'namespace': namespace, 'interfaces': interfaces}
 
-    data = {'format': 'bjvnet-endpoints-v1'}
+    data = {
+        '_note': ('자동 생성한 접속 정보입니다. environment.json을 수정한 뒤 GUI에서 저장하면 '
+                  '이 파일과 network.sh, network-support/가 함께 갱신됩니다. 이 파일은 읽기 전용으로 사용하세요.'),
+        'format': 'bjvnet-endpoints-v1',
+    }
     if document['schema_version'] == 2:
         nodes = {key: node(value['namespace'], {}) for key, value in document['nodes'].items()}
         for port in document['ports'].values():
@@ -430,7 +434,7 @@ def save_project(path, document=None, *, overwrite=False):
     text, support = _render_network(document, path, 'linux', script, endpoints=endpoints)
     files = {}
     if overwrite or not path.exists():
-        files[Path(path.name)] = (json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False) + '\n', 0o600)
+        files[Path(path.name)] = (_environment_json(document), 0o600)
     files.update({Path('network-support') / key: (value, 0o644) for key, value in support.items()})
     if not guide.exists():
         files[Path(guide.name)] = ((PACKAGE / 'templates/ENVIRONMENT.md').read_text(), 0o644)
