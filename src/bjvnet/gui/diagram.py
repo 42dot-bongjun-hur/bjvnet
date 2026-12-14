@@ -586,7 +586,7 @@ class TopologyView(QGraphicsView):
         self.setBackgroundBrush(QColor("#f6f8fb"))
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.setMinimumSize(440, 450)
+        self.setMinimumSize(440, 210)
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:

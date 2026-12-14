@@ -11,9 +11,9 @@ from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog, QDockWidget, QFileDialog,
-    QGraphicsScene,
+    QFrame, QGraphicsScene,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSplitter, QTabWidget, QToolBar, QTreeWidget, QTreeWidgetItem,
+    QPushButton, QScrollArea, QSplitter, QTabWidget, QToolBar, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -110,7 +110,10 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(central)
         layout.setContentsMargins(24, 18, 24, 16)
         layout.setSpacing(13)
-        self.setCentralWidget(central)
+        editor_scroll = QScrollArea()
+        editor_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        editor_scroll.setWidgetResizable(True)
+        self.setCentralWidget(editor_scroll)
         header = QHBoxLayout()
         title = QLabel("시험 환경 구성")
         title.setStyleSheet("font-size:24px; font-weight:700; color:#233c55")
@@ -272,6 +275,8 @@ class MainWindow(QMainWindow):
         note.setStyleSheet("color:#7c8c9e; font-size:12px")
         layout.addWidget(note)
         self.help_note, self.example_help = note, note.text()
+        editor_scroll.setWidget(central)
+
         self.terminal_dock = QDockWidget('터미널', self)
         terminal_panel = QWidget()
         terminal_layout = QVBoxLayout(terminal_panel)
@@ -292,11 +297,12 @@ class MainWindow(QMainWindow):
         self.terminal_dock.setWidget(terminal_panel)
         self.terminal_dock.setMinimumHeight(180)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.terminal_dock)
-        self.resizeDocks([self.terminal_dock], [240], Qt.Orientation.Vertical)
         toolbar.addAction(self.terminal_dock.toggleViewAction())
         self.terminal_started = False
         self.statusBar().showMessage("저장하면 네트워크 스크립트와 접속 정보가 갱신됩니다.")
         self.setStyleSheet("QMainWindow { background:#f5f7fa; } QToolBar { spacing:12px; padding:7px; background:white; border-bottom:1px solid #dce4ed; }"
+                           "QMainWindow::separator { height:8px; background:#cdd9e5; }"
+                           "QMainWindow::separator:hover { background:#4c80bb; }"
                            "QLineEdit, QPlainTextEdit, QTreeWidget { background:white; color:#263d55; border:1px solid #d8e1eb; border-radius:5px; padding:6px; }"
                            "QPushButton { padding:8px 14px; background:white; border:1px solid #cddae8; border-radius:5px; color:#3c5f86; }"
                            "QPushButton:checked { background:#e7f1ff; border:1px solid #4c80bb; color:#205c9f; }"

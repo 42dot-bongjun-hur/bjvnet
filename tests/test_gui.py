@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import os
 import time
 
-from PySide6.QtCore import QPointF, QTimer, Qt
+from PySide6.QtCore import QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (QApplication, QDialog, QPlainTextEdit, QLineEdit, QMessageBox,
@@ -107,6 +107,32 @@ class NativeTests(unittest.TestCase):
         execute.assert_not_called()
         self.assertFalse(self.window.isVisible())
         self.assertIsNone(self.window.shell.pid)
+
+    def test_terminal_divider_resizes_the_shell_in_a_short_window(self):
+        self.window.resize(1200, 740)
+        self.app.processEvents()
+        dock = self.window.terminal_dock
+        editor = self.window.centralWidget()
+        handle = self.window.windowHandle()
+        initial_height = dock.height()
+        initial_rows = os.get_terminal_size(self.window.shell.fd).lines
+
+        def drag_divider(offset):
+            start = QPoint(dock.geometry().center().x(), (dock.y() + editor.geometry().bottom()) // 2)
+            end = start + QPoint(0, offset)
+            QTest.mouseMove(handle, start)
+            QTest.mousePress(handle, Qt.MouseButton.LeftButton, pos=start)
+            QTest.mouseMove(handle, end)
+            QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=end)
+            self.app.processEvents()
+
+        drag_divider(-100)
+        self.assertGreaterEqual(dock.height(), initial_height + 90)
+        self.assertGreater(os.get_terminal_size(self.window.shell.fd).lines, initial_rows)
+        self.assertGreater(editor.verticalScrollBar().maximum(), 0)
+        drag_divider(100)
+        self.assertEqual(dock.height(), initial_height)
+        self.assertEqual(os.get_terminal_size(self.window.shell.fd).lines, initial_rows)
 
     def test_close_keeps_an_active_terminal_job_until_the_user_interrupts_it(self):
         self.window.shell.run_command(['sleep', '30'], self.root)
