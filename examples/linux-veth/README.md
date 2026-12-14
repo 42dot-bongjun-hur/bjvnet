@@ -9,6 +9,8 @@ net0 · 198.18.0.1/30 ─────── veth ─────── net0 · 1
 
 프로젝트 적용 방법은 [ENVIRONMENT.md](ENVIRONMENT.md), 처음부터 순서대로 진행하려면 [따라 하기 가이드](../../docs/user-guide.md)를 참고하세요.
 
+`endpoints.json`은 Linux 접속 정보만 담습니다. 두 노드 모두 `location: "linux_namespace"`와 각자의 namespace 이름을 표시합니다.
+
 ## 망 시작
 
 저장소 루트에서 시작합니다. 망 실행에는 Bash·시스템 Python 3·iproute2·flock·sha256sum과 관리자 권한이 필요합니다.

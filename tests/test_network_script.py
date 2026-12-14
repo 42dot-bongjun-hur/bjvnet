@@ -163,7 +163,7 @@ class NetworkScriptTests(unittest.TestCase):
         path = self.folder / 'network/environment.json'
         save_project(path)
         document = load_environment(path)
-        self.assertEqual(set(document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout'})
+        self.assertEqual(set(document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout', 'endpoint_output'})
         import sys
         for action in ('test', 'check', 'seal-qnx-image'):
             result = subprocess.run([sys.executable, '-m', 'bjvnet', action, '--environment', str(path)],

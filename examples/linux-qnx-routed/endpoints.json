@@ -1,10 +1,10 @@
 {
   "_note": "자동 생성한 접속 정보입니다. environment.json을 수정한 뒤 GUI에서 저장하면 이 파일과 network.sh, network-support/가 함께 갱신됩니다. 이 파일은 읽기 전용으로 사용하세요.",
-  "format": "bjvnet-endpoints-v1",
+  "format": "bjvnet-endpoints-v2",
   "linux": {
     "nodes": {
       "host": {
-        "namespace": "",
+        "location": "host",
         "interfaces": {
           "veth-uplink": [
             "198.18.0.1"
@@ -12,6 +12,7 @@
         }
       },
       "dut": {
+        "location": "linux_namespace",
         "namespace": "bjvnet-linux",
         "interfaces": {
           "veth-up-dut": [
@@ -23,6 +24,7 @@
         }
       },
       "peer": {
+        "location": "linux_namespace",
         "namespace": "bjvnet-peer",
         "interfaces": {
           "veth-downlink": [
@@ -39,7 +41,7 @@
   "qnx": {
     "nodes": {
       "host": {
-        "namespace": "",
+        "location": "host",
         "interfaces": {
           "tap-uplink": [
             "198.18.0.1"
@@ -47,7 +49,7 @@
         }
       },
       "dut": {
-        "namespace": null,
+        "location": "qnx_guest",
         "interfaces": {
           "vmx-uplink": [
             "198.18.1.1"
@@ -58,6 +60,7 @@
         }
       },
       "peer": {
+        "location": "linux_namespace",
         "namespace": "bjvnet-peer",
         "interfaces": {
           "tap-downlink": [

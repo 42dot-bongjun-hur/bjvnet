@@ -1,9 +1,10 @@
 {
   "_note": "자동 생성한 접속 정보입니다. environment.json을 수정한 뒤 GUI에서 저장하면 이 파일과 network.sh, network-support/가 함께 갱신됩니다. 이 파일은 읽기 전용으로 사용하세요.",
-  "format": "bjvnet-endpoints-v1",
+  "format": "bjvnet-endpoints-v2",
   "linux": {
     "nodes": {
       "left": {
+        "location": "linux_namespace",
         "namespace": "bjvnet-net-a",
         "interfaces": {
           "net0": [
@@ -12,6 +13,7 @@
         }
       },
       "right": {
+        "location": "linux_namespace",
         "namespace": "bjvnet-net-b",
         "interfaces": {
           "net0": [

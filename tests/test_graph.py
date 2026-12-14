@@ -19,8 +19,9 @@ class GraphTests(unittest.TestCase):
         self.document = load_environment(ROOT / 'examples/linux-veth/environment.json')
 
     def test_graph_needs_only_nodes_ports_and_links(self):
-        self.assertEqual(set(self.document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout'})
-        self.assertTrue(plan_network(self.document)['operations'])
+        document = {key: value for key, value in self.document.items() if key != 'endpoint_output'}
+        self.assertEqual(set(document), {'schema_version', 'name', 'nodes', 'ports', 'links', 'layout'})
+        self.assertTrue(plan_network(document)['operations'])
         blank = load_environment(ROOT / 'src/bjvnet/templates/network.json')
         with self.assertRaisesRegex(ValueError, '노드'):
             plan_network(blank)
