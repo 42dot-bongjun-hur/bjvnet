@@ -285,14 +285,21 @@ class GraphGuiTests(unittest.TestCase):
     def test_missing_unavailable_and_mismatched_resources_have_distinct_states(self):
         a, b, pa, pb = self.pair()
         self.window.receive_observation(self.observed_report({
-            '/nodes/' + a: {'state': 'missing', 'kind': 'namespace'},
+            '/nodes/' + a: {'state': 'missing', 'kind': 'namespace', 'reason': 'namespace가 존재하지 않습니다'},
             '/ports/' + pa: {'state': 'unavailable', 'kind': 'interface', 'reason': 'Permission denied'},
-            '/ports/' + pb: {'state': 'present', 'kind': 'interface', 'up': True, 'address_match': False}}))
-        self.assertEqual(self.window.panels[a].observed_label, '없음')
-        self.assertEqual(self.window.items[pa].observed_label, '조회 불가')
-        self.assertEqual(self.window.items[pb].observed_label, '설정 다름')
+            '/ports/' + pb: {'state': 'missing', 'kind': 'interface', 'reason': '인터페이스가 존재하지 않습니다'}}))
+        for entity_id in (a, pb):
+            self.assertEqual(self.window.items[entity_id].observed_label, '없음(미생성)')
+            self.assertEqual(self.window.tree_items[entity_id].text(1), '없음(미생성)')
+            self.window.select_entity(entity_id)
+            self.assertIn('없음(미생성)', self.window.details.toPlainText())
+            self.assertNotIn('존재하지 않습니다', self.window.details.toPlainText())
+        self.assertEqual(self.window.items[pa].observed_label, '조회 실패')
         self.window.select_entity(pa)
         self.assertIn('Permission denied', self.window.details.toPlainText())
+        self.window.receive_observation(self.observed_report({
+            '/ports/' + pb: {'state': 'present', 'kind': 'interface', 'up': True, 'address_match': False}}))
+        self.assertEqual(self.window.items[pb].observed_label, '설정 다름')
 
     def test_late_results_and_failed_refresh_cannot_restore_old_green_badges(self):
         a, b, pa, pb = self.pair()
@@ -301,6 +308,7 @@ class GraphGuiTests(unittest.TestCase):
         self.assertEqual(self.window.items[pa].observed_label, 'UP')
         self.window.receive_observation(self.observed_report({}, error='authentication cancelled'))
         self.assertEqual(self.window.items[pa].observed_label, '미조회')
+        self.assertIn('조회 실패', self.window.observation_label.text())
         self.window.snapshot['document']['ports'][pa]['name'] = 'renamed'
         self.window.mark_dirty()
         self.window.receive_observation(report)

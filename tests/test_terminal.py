@@ -106,6 +106,8 @@ class TerminalTests(unittest.TestCase):
         self.assertIsNone(results[0]['error'])
         self.assertNotEqual(results[0]['document']['name'], document['name'])
         self.assertIn('/ports/left-port', results[0]['observation']['resources'])
+        self.wait(lambda: '종료 코드: 0' in self.terminal.toPlainText())
+        self.assertNotIn('BJVNET_STATUS ', self.terminal.toPlainText())
         self.assertFalse(path.exists())
         self.assertFalse(directory.exists())
 

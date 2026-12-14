@@ -28,7 +28,7 @@ UDP 중계 실기동도 `scripts/check_network_scripts.py`에 포함한다. 독�
 
 ## 실행 전 현재 자원 조회
 
-GUI의 **상태 확인** 또는 다음 CLI를 사용한다. CLI도 `status`로 자원을 만들거나 인수하지 않는다. namespace 내부 조회 권한이 없으면 해당 자원은 `조회 불가`이며 `없음`으로 처리하지 않는다.
+GUI의 **상태 확인** 또는 다음 CLI를 사용한다. GUI는 자원 부재를 `없음(미생성)`, 권한 부족이나 명령 오류를 `조회 실패`로 표시한다. CLI는 기존 JSON 상태 `missing`과 `unavailable`을 반환한다.
 
 ```sh
 .venv/bin/bjvnet status --environment examples/linux-veth/environment.json

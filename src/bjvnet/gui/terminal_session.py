@@ -40,8 +40,8 @@ def main():
         if stream:
             stream.close()
             try:
+                # Captured stdout is consumed by the GUI rather than replayed in the terminal.
                 result.with_suffix('.pending').replace(result)
-                print(result.read_text(encoding='utf-8'), end='', flush=True)
             except OSError as exc:
                 print(str(exc), file=sys.stderr, flush=True)
         if result and result.parent.exists():

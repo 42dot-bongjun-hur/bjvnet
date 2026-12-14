@@ -211,7 +211,7 @@ class MainWindow(QMainWindow):
         self.tree.setMinimumWidth(160)
         self.tree.setUniformRowHeights(True)
         self.tree.setColumnWidth(0, 165)
-        self.tree.setColumnWidth(1, 90)
+        self.tree.setColumnWidth(1, 110)
         self.tree.currentItemChanged.connect(self.tree_selected)
         splitter.addWidget(self.tree)
         self.scene = QGraphicsScene(self)
@@ -558,7 +558,7 @@ class MainWindow(QMainWindow):
             self.observation_label.setText('현재 망 조회 실패 · ' + error)
         else:
             self.observation = {**result, 'document': deepcopy(current), 'display_time': timestamp.strftime('%Y-%m-%d %H:%M:%S %Z')}
-            self.observation_label.setText(f'현재 망 관측: {when} · 조회 시점의 존재·UP/DOWN 표시 · 소유 여부·앱·통신은 미확인')
+            self.observation_label.setText(f'현재 망 관측: {when} · 실행 기록과 별개로 조회한 자원 상태')
         self.refresh_observed_items()
         if not error:
             self.detail_tabs.setCurrentWidget(self.details)
@@ -572,9 +572,9 @@ class MainWindow(QMainWindow):
             return '미조회', '#788594', ['실제 실행 상태: 조회하지 않음']
         state, kind = resource.get('state'), resource.get('kind')
         if state == 'missing':
-            label, color = '없음', '#788594'
+            label, color = '없음(미생성)', '#788594'
         elif state == 'unavailable':
-            label, color = '조회 불가', '#a56a13'
+            label, color = '조회 실패', '#a56a13'
         elif state == 'unobserved':
             label, color = ('게스트 미조회' if kind == 'guest' else '미조회'), '#788594'
         elif state == 'present' and kind != 'interface':
@@ -584,9 +584,9 @@ class MainWindow(QMainWindow):
             if resource.get('address_match') is False or resource.get('kind_match') is False:
                 label, color = '설정 다름', '#b44b3f'
         else:
-            label, color = '조회 불가', '#a56a13'
+            label, color = '조회 실패', '#a56a13'
         lines = ['실제 자원 관측: ' + label, '조회 시각: ' + self.observation['display_time']]
-        if resource.get('reason'):
+        if state != 'missing' and resource.get('reason'):
             lines.append(resource['reason'])
         if kind == 'interface' and state == 'present':
             lines += ['현재 인터페이스: ' + resource.get('interface', ''),
