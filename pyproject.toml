@@ -32,4 +32,8 @@ where = ["src"]
 include = ["bjvnet*"]
 
 [tool.setuptools.package-data]
-bjvnet = ["internal/*.py", "internal/*.sh", "templates/*.json", "templates/*.sh", "templates/*.md"]
+bjvnet = ["gui/bjvnet.png", "internal/*.py", "internal/*.sh", "templates/*.json", "templates/*.sh", "templates/*.md"]
+
+[tool.setuptools.data-files]
+"share/applications" = ["packaging/linux/bjvnet.desktop"]
+"share/icons/hicolor/256x256/apps" = ["src/bjvnet/gui/bjvnet.png"]

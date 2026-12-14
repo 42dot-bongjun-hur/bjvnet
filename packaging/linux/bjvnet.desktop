@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=bjVNet
+Comment=Edit virtual network configurations and generate portable scripts
+Comment[ko]=가상 네트워크 구성을 편집하고 실행 스크립트를 생성합니다
+Exec=bjvnet-gui
+Icon=bjvnet
+Terminal=false
+Categories=Network;System;

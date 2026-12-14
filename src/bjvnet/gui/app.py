@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QPainterPath, QPen, QTextCursor
+from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QIcon, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QDialog, QDockWidget, QFileDialog,
     QFrame, QGraphicsScene,
@@ -1414,6 +1414,8 @@ def main():
         os.environ.setdefault("QT_QPA_PLATFORM", "wayland")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("bjVNet")
+    app.setDesktopFileName("bjvnet")
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("bjvnet.png"))))
     # WSLg may have no Korean fonts even when Windows has them installed.
     if os.environ.get("WSL_DISTRO_NAME"):
         font_path = Path("/mnt/c/Windows/Fonts/malgun.ttf")

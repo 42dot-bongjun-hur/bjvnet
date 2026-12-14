@@ -1,4 +1,4 @@
-# bjVNet
+# <img src="src/bjvnet/gui/bjvnet.png" alt="" width="44" height="44" valign="middle"> bjVNet
 
 [![CI](https://github.com/42dot-bongjun-hur/bjvnet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/42dot-bongjun-hur/bjvnet/actions/workflows/ci.yml?query=branch%3Amain)
 
@@ -31,6 +31,8 @@ python3 -m venv .venv
 ```
 
 기존 checkout을 업데이트한 뒤에도 `.venv/bin/python -m pip install -e '.[gui]'`를 다시 실행해 의존성과 실행 진입점을 갱신하세요. 실행 명령은 그대로입니다.
+
+wheel에는 Linux 앱 메뉴용 `bjvnet.desktop`과 아이콘을 포함합니다. 데스크톱이 설치 위치를 검색하고 `bjvnet-gui`가 PATH에 있다면 앱 메뉴의 **bjVNet**으로 실행할 수 있습니다.
 
 현재 배포 방식은 **GitHub 소스 + 사용자 가상환경 설치**입니다. pip가 사용자의 패키지 저장소에서 PySide6와 의존성을 설치합니다. bjVNet 패키지에는 Qt/PySide6 바이너리를 포함하지 않으며, 이를 묶은 실행 파일·설치 프로그램·컨테이너는 현재 배포하지 않습니다.
 
