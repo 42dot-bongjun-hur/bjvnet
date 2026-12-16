@@ -43,7 +43,7 @@ done
 # END NETWORK_PREFLIGHT
 
 # BEGIN NETWORK_APPLY
-trap 'status=$?; trap - ERR; flock -u 9; echo "망 준비 실패. 이번 자원을 반환합니다." >&2; "${stop_command[@]}" || true; exit "$status"' ERR
+trap 'status=$?; trap - ERR; echo "망 준비 실패. 이번 자원을 반환합니다." >&2; "${stop_command[@]}" || true; exit "$status"' ERR
 if [[ $target == linux ]]; then dut_node=$LAB_NODE_LINUX; else dut_node=$LAB_NODE_QNX; fi
 for ns in "$LAB_NODE_PEER" "$dut_node"; do
     ip netns add "$ns"

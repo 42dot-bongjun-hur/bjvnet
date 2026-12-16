@@ -348,7 +348,6 @@ def _render_network(document, source, target, destination, *, endpoints=None):
         start_configuration = configuration
     values = {name.upper(): content for name, content in sections.items()}
     values.update(DEFAULT_TARGET=target, TARGETS='linux' if document['schema_version'] == 2 else 'linux|qnx',
-                  STATE_NAME=shlex.quote('.' + destination.stem + '.state'),
                   PROJECT_DIRECTORY=shlex.quote(os.path.relpath(source.parent, destination.parent)),
                   SUPPORT_DIRECTORY=shlex.quote(destination.stem + '-support'),
                   SUPPORT_FILES=shlex.join(list(support)),

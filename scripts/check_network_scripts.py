@@ -1,5 +1,6 @@
 """Verify generated scripts inside disposable Linux namespaces."""
 import argparse
+import fcntl
 from datetime import datetime, timezone
 from hashlib import sha256
 from ipaddress import IPv4Address, IPv4Network
@@ -22,9 +23,10 @@ from bjvnet.config import load_environment, save_environment
 def inside(output, outer):
     current = {name: os.readlink('/proc/self/ns/' + name) for name in outer}
     assert os.getpid() == 1 and all(current[name] != value for name, value in outer.items())
-    for command in (['mount', '--make-rprivate', '/'], ['mount', '-t', 'tmpfs', 'tmpfs', '/run/netns'],
+    for command in (['mount', '--make-rprivate', '/'], ['mount', '-t', 'tmpfs', 'tmpfs', '/run'],
                     ['mount', '-t', 'sysfs', 'sysfs', '/sys']):
         subprocess.run(command, check=True)
+    Path('/run/netns').mkdir()
     from PySide6.QtGui import QFont, QFontDatabase
     from PySide6.QtWidgets import QApplication
     from bjvnet.gui.app import MainWindow
@@ -40,6 +42,9 @@ def inside(output, outer):
         if check:
             assert result.returncode == 0, result.stderr + result.stdout
         return result
+
+    def runtime_dir(script):
+        return Path('/run/bjvnet') / sha256(os.fsencode(script.resolve())).hexdigest()[:32]
 
     def clean():
         assert json.loads(run('ip', '-j', 'netns', 'list').stdout) == []
@@ -99,7 +104,8 @@ def inside(output, outer):
                   'lower': {'kind': 'veth', 'a': 'r-out', 'b': 'b-port'}}, 'layout': {},
         'udp_relays': [{'target': 'linux', 'namespace': 'relay-r', 'interface': 'rx',
                         'destinations': ['198.19.1.1', '198.19.1.2']}]}
-    relay_script, relay_state = relay_folder / 'network.sh', relay_folder / '.network.state'
+    relay_script = relay_folder / 'network.sh'
+    relay_state = runtime_dir(relay_script)
     fixture = str(ROOT / 'tests/fixtures/udp_broadcast.py')
     save_project(relay_path, relay_document)
     run('bash', str(relay_script), 'start')
@@ -171,7 +177,7 @@ def inside(output, outer):
     save_project(relay_path, broken, overwrite=True)
     failed = run('bash', str(relay_script), 'start', check=False)
     assert failed.returncode != 0 and 'NETWORK_READY' not in failed.stdout
-    assert not (relay_state / 'active').exists()
+    assert not relay_state.exists()
     assert not list((relay_state / 'udp-relays').glob('*.json'))
     clean()
     report['cases'].append({'case': 'failed relay startup rolls back previously ready relays and network'})
@@ -242,7 +248,7 @@ def inside(output, outer):
         # No server, Peer, VM images or build tree is supplied to the export.
         save_environment(document, source)
         script = folder / 'network export.sh'
-        state = folder / '.network export.state'
+        state = runtime_dir(script)
         window = MainWindow(source)
         window.show()
         if target == 'qnx':
@@ -265,8 +271,21 @@ def inside(output, outer):
         clean()
         (support / 'missing-check.py').rename(checker)
         original_source = source.read_bytes()
+        # An obsolete on-disk marker must not block a fresh boot.
+        legacy = folder / '.network export.state'
+        legacy.mkdir()
+        (legacy / 'active').touch()
         started = run('bash', str(script), 'start')
-        run('bash', str(script), 'check', target)
+        assert list(legacy.iterdir()) == [legacy / 'active']
+        descriptor = os.open(state, os.O_DIRECTORY)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for action in ('start', 'stop'):
+                blocked = run('bash', str(script), action, target, check=False)
+                assert blocked.returncode and '진행 중' in blocked.stderr
+            run('bash', str(script), 'check', target)
+        finally:
+            os.close(descriptor)
         assert 'NETWORK_READY' in started.stdout
         for helper in support.iterdir():
             assert (state / 'support' / helper.name).read_bytes() == helper.read_bytes()
@@ -364,7 +383,9 @@ def inside(output, outer):
         missing_support = support.with_name(support.name + '-temporarily-missing')
         support.rename(missing_support)
         run('bash', str(script), 'stop')
+        assert not state.exists()
         run('bash', str(script), 'stop')
+        assert not state.exists()
         missing_support.rename(support)
         source.write_bytes(original_source)
         inventory = query(window)
@@ -393,7 +414,7 @@ def inside(output, outer):
                                     env={**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH']}, timeout=15)
             print(failed.stdout + failed.stderr)
             assert failed.returncode == 42
-            assert not (state / 'active').exists()
+            assert not state.exists()
         clean()
         assert Path('/proc/sys/net/ipv4/conf/eth0/forwarding').read_text() == initial_forward
         rules = run('iptables-save').stdout
@@ -414,7 +435,8 @@ def inside(output, outer):
     application.processEvents()
     with patch('bjvnet.gui.app.QFileDialog.getExistingDirectory', return_value=str(consumer)):
         window.project_button.click()
-    assert {path.name for path in consumer.iterdir()} == {'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support'}
+    assert {path.name for path in consumer.iterdir()} == {
+        'environment.json', 'network.sh', 'ENVIRONMENT.md', 'network-support', 'endpoints.json', 'edit-network.sh'}
     errors = []
     def edit_project():
         dialog = application.activeModalWidget()

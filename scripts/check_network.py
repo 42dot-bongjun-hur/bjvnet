@@ -22,7 +22,8 @@ def inside(output, outer):
     if os.getpid() != 1 or any(current[name] == value for name, value in outer.items()):
         raise RuntimeError('독립 user/net/mount/PID namespace에서만 실행합니다')
     subprocess.run(['mount', '--make-rprivate', '/'], check=True)
-    subprocess.run(['mount', '-t', 'tmpfs', 'tmpfs', '/run/netns'], check=True)
+    subprocess.run(['mount', '-t', 'tmpfs', 'tmpfs', '/run'], check=True)
+    Path('/run/netns').mkdir()
     from PySide6.QtCore import QTimer, Qt
     from PySide6.QtGui import QFont, QFontDatabase
     from PySide6.QtTest import QTest
@@ -34,7 +35,7 @@ def inside(output, outer):
     project.mkdir()
     definition = project / 'environment.json'
     save_environment(load_environment(ROOT / 'src/bjvnet/templates/network.json'), definition)
-    state = project / '.network.state'
+    state = Path('/run/bjvnet') / sha256(os.fsencode((project / 'network.sh').resolve())).hexdigest()[:32]
     application = QApplication([])
     font = Path('/mnt/c/Windows/Fonts/malgun.ttf')
     if font.is_file():
@@ -92,7 +93,7 @@ def inside(output, outer):
 
     def cli(action, *, check=True):
         result = subprocess.run([sys.executable, '-m', 'bjvnet', action, '--environment', str(definition),
-                                 '--state-dir', str(state)], capture_output=True, text=True, timeout=25)
+                                 '--state-dir', str(project / 'build/cli')], capture_output=True, text=True, timeout=25)
         print(result.stdout + result.stderr, flush=True)
         if check and result.returncode:
             raise RuntimeError(f'{action} 실패: {result.stderr}')
@@ -145,7 +146,7 @@ def inside(output, outer):
     def stopped():
         assert not json.loads(subprocess.check_output(['ip', '-j', 'netns', 'list']))
         assert {row['ifname'] for row in json.loads(subprocess.check_output(['ip', '-j', 'link']))} == {'lo'}
-        assert not (state / 'active').exists()
+        assert not state.exists()
 
     try:
         a = add('nodes', 'A', namespace='draw-a')

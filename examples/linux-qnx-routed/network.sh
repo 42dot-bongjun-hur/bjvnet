@@ -36,14 +36,32 @@ script=$(realpath -- "${BASH_SOURCE[0]}")
 if [[ $action == stop ]] && (( EUID != 0 )); then
     exec sudo -- bash "$script" "$action" "$target"
 fi
-lab=${BJVNET_NETWORK_STATE:-$(dirname -- "$script")/.network.state}
-# Stop always dispatches to the definition that created the resources.
-# This precedes all checks of the current JSON and support directory.
+lab=${BJVNET_NETWORK_STATE:-}
+if [[ $action != check ]] && (( EUID == 0 )); then
+    if [[ -z $lab ]]; then
+        # The script path survives GUI re-saves. Keep QEMU socket paths short.
+        key=$(printf '%s' "$script" | sha256sum)
+        lab=/run/bjvnet/${key:0:32}
+    fi
+    if [[ $action == stop && ! -d $lab ]]; then echo NETWORK_STOPPED; exit 0; fi
+    mkdir -p "$lab"
+    # Lock the directory itself so cleanup cannot unlink a separate lock early.
+    # Frozen stop and rollback inherit fd 9. Recheck the inode after locking.
+    if [[ ! $lab -ef /proc/self/fd/9 ]]; then exec 9<"$lab"; fi
+    flock -n 9 && [[ $lab -ef /proc/self/fd/9 ]] || {
+        echo '다른 시작/종료 작업이 진행 중입니다.' >&2; exit 1;
+    }
+    if [[ -z ${BJVNET_NETWORK_STATE:-} ]]; then
+        # Only the standalone launcher owns the directory, never the tool CLI.
+        trap 'if [[ ! -e $lab/active ]]; then rm -rf -- "$lab"; fi' EXIT
+    fi
+fi
+# Stop uses the original definition even if the current bundle has changed.
 if [[ $action == stop ]]; then
     if [[ ! -f $lab/active ]]; then echo NETWORK_STOPPED; exit 0; fi
     if [[ $script != "$lab/definition.sh" ]]; then
-        export BJVNET_NETWORK_STATE="$lab"
-        exec bash "$lab/definition.sh" stop
+        BJVNET_NETWORK_STATE="$lab" bash "$lab/definition.sh" stop
+        exit 0
     fi
     target=$(cat "$lab/target")
 fi
@@ -210,10 +228,6 @@ fi
 if [[ -f $lab/network.json ]] && ! grep -Eq '"phase": *"stopped"' "$lab/network.json"; then
     echo '이전 형식의 망이 남아 있습니다. 기존 스크립트의 down으로 먼저 종료하세요.' >&2; exit 1
 fi
-mkdir -p "$lab"
-echo '*' > "$lab/.gitignore"
-exec 9>"$lab/network.lock"
-flock -n 9 || { echo '다른 시작/종료 작업이 진행 중입니다.' >&2; exit 1; }
 if [[ $action == start && -e $lab/active ]]; then
     echo '이미 시작했거나 정리가 남아 있습니다. 먼저 stop 하세요.' >&2; exit 1
 fi
@@ -270,9 +284,9 @@ readlink /proc/self/ns/mnt > "$lab/mntns"
 printf '%s\n' "$target" > "$lab/target"
 touch "$lab/active"
 stop_command=(env BJVNET_NETWORK_STATE="$lab" bash "$lab/definition.sh" stop)
-trap 'status=$?; trap - ERR INT TERM; flock -u 9; "${stop_command[@]}" || true; exit "$status"' ERR
-trap 'trap - ERR INT TERM; flock -u 9; "${stop_command[@]}" || true; exit 130' INT TERM
-trap 'status=$?; trap - ERR; flock -u 9; echo "망 준비 실패. 이번 자원을 반환합니다." >&2; "${stop_command[@]}" || true; exit "$status"' ERR
+trap 'status=$?; trap - ERR INT TERM; "${stop_command[@]}" || true; exit "$status"' ERR
+trap 'trap - ERR INT TERM; "${stop_command[@]}" || true; exit 130' INT TERM
+trap 'status=$?; trap - ERR; echo "망 준비 실패. 이번 자원을 반환합니다." >&2; "${stop_command[@]}" || true; exit "$status"' ERR
 if [[ $target == linux ]]; then dut_node=$LAB_NODE_LINUX; else dut_node=$LAB_NODE_QNX; fi
 for ns in "$LAB_NODE_PEER" "$dut_node"; do
     ip netns add "$ns"
